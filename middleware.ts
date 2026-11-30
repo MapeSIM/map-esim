@@ -13,23 +13,8 @@ import {
   publicUrlForRequest,
   resolveAppDomain,
 } from "@/app/lib/domain/appDomain";
-import { isMaintenanceModeEnabled } from "@/app/lib/maintenanceMode";
 
 const { auth } = NextAuth(authConfig);
-
-function isMaintenanceBypassPath(pathname: string): boolean {
-  return (
-    pathname === "/maintenance" ||
-    pathname.startsWith("/_next/") ||
-    pathname === "/favicon.ico" ||
-    pathname === "/icon.svg" ||
-    pathname === "/apple-icon" ||
-    pathname === "/robots.txt" ||
-    pathname === "/sitemap.xml" ||
-    pathname === "/manifest.webmanifest" ||
-    pathname.startsWith("/icons/")
-  );
-}
 
 function requestHost(req: { headers: Headers }): string {
   return (
@@ -82,35 +67,6 @@ function attachDomainCookie(
 }
 
 export default auth((req) => {
-  const pathname = req.nextUrl.pathname;
-
-  // Site-wide maintenance — env gate only; does not change auth rules.
-  if (isMaintenanceModeEnabled() && !isMaintenanceBypassPath(pathname)) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Service Unavailable",
-          message: "Under maintenance. Please try again shortly.",
-        },
-        {
-          status: 503,
-          headers: {
-            "Cache-Control": "no-store",
-            "Retry-After": "3600",
-          },
-        }
-      );
-    }
-    const dest = req.nextUrl.clone();
-    dest.pathname = "/maintenance";
-    dest.search = "";
-    const res = NextResponse.rewrite(dest);
-    res.headers.set("Cache-Control", "no-store");
-    res.headers.set("Retry-After", "3600");
-    return res;
-  }
-
   const host = requestHost(req);
   const queryDomain = req.nextUrl.searchParams.get(MAP_DOMAIN_QUERY);
   const cookieDomain = req.cookies.get(MAP_DOMAIN_COOKIE)?.value ?? null;
@@ -121,6 +77,7 @@ export default auth((req) => {
   });
   // Always persist non-retail domains + explicit query overrides.
   const persistDomainCookie = Boolean(queryDomain) || domain !== "retail";
+  const pathname = req.nextUrl.pathname;
   const requestHeaders = withDomainHeaders(req, domain);
 
   // Canonical admin host is mapesim.com for partner B2B.
