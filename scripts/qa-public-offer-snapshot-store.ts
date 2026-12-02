@@ -320,16 +320,22 @@ async function dbChecks(url: string) {
       candidate: asia24,
       now: new Date(t0.getTime() + 1000),
     });
-    assert.equal(smaller.outcome, "pending");
-    assert.equal(smaller.payloadReplaced, false);
+    assert.equal(smaller.outcome, "accepted");
+    assert.equal(smaller.reason, "subset");
+    assert.equal(smaller.payloadReplaced, true);
+    assert.equal(
+      (await readPublicDestinationOfferSnapshot(client, "region-asia"))
+        ?.offerCount,
+      24
+    );
     const afterSmaller = await readPublicDestinationOfferSnapshot(
       client,
       "region-asia"
     );
-    assert.equal(afterSmaller?.offerCount, 33);
-    console.log("PASS cas_smaller_cannot_overwrite_larger");
+    assert.equal(afterSmaller?.offerCount, 24);
+    console.log("PASS discontinued_subset_removed_immediately");
 
-    const priced = asia33.map((item, index) =>
+    const priced = asia24.map((item, index) =>
       index === 0 ? { ...item, priceUSD: 42 } : item
     );
     const sameIds = await applyPublicOfferSnapshotCandidate(client, {
@@ -343,7 +349,7 @@ async function dbChecks(url: string) {
       client,
       "region-asia"
     );
-    assert.equal(afterPrice?.offerCount, 33);
+    assert.equal(afterPrice?.offerCount, 24);
     const payload = afterPrice?.offersJson;
     assert.ok(Array.isArray(payload));
     const first = payload[0] as { priceUSD?: number };
@@ -382,34 +388,40 @@ async function dbChecks(url: string) {
     console.log("PASS equal_count_different_ids_pending");
 
     const tConfirm0 = new Date("2026-08-20T13:00:00.000Z");
-    await applyPublicOfferSnapshotCandidate(client, {
-      destinationCode: "region-asia",
-      candidate: asia24,
+    const kept = list("keep", 10);
+    const other = list("other", 10);
+    await insertPublicOfferSnapshotIfAbsent(client, {
+      destinationCode: "ZZ",
+      offers: kept,
       now: tConfirm0,
     });
     await applyPublicOfferSnapshotCandidate(client, {
-      destinationCode: "region-asia",
-      candidate: asia24,
+      destinationCode: "ZZ",
+      candidate: other,
+      now: tConfirm0,
+    });
+    await applyPublicOfferSnapshotCandidate(client, {
+      destinationCode: "ZZ",
+      candidate: other,
       now: new Date(tConfirm0.getTime() + 10 * 60 * 1000),
     });
-    const stillLarge = await readPublicDestinationOfferSnapshot(
-      client,
-      "region-asia"
-    );
-    assert.equal(stillLarge?.offerCount, 33);
+    const stillKept = await readPublicDestinationOfferSnapshot(client, "ZZ");
+    assert.equal(stillKept?.offerCount, 10);
+    assert.equal(stillKept?.offerIds[0]?.startsWith("keep-"), true);
     const confirmed = await applyPublicOfferSnapshotCandidate(client, {
-      destinationCode: "region-asia",
-      candidate: asia24,
+      destinationCode: "ZZ",
+      candidate: other,
       now: new Date(tConfirm0.getTime() + PUBLIC_OFFER_PENDING_WINDOW_MS),
     });
     assert.equal(confirmed.outcome, "accepted");
     assert.equal(confirmed.reason, "confirmed_pending");
     assert.equal(
-      (await readPublicDestinationOfferSnapshot(client, "region-asia"))
-        ?.offerCount,
-      24
+      (await readPublicDestinationOfferSnapshot(client, "ZZ"))?.offerIds[0]?.startsWith(
+        "other-"
+      ),
+      true
     );
-    console.log("PASS subset_confirmation_3x_30m");
+    console.log("PASS incomparable_confirmation_3x_30m");
 
     const beforeError = await readPublicDestinationOfferSnapshot(client, "PK");
     const emptied = await applyPublicOfferSnapshotCandidate(client, {

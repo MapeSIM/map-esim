@@ -83,6 +83,16 @@ const METRICS_TAKE = 120;
 /**
  * Resolve payment-gateway readiness inputs from env. Each check is isolated so
  * one missing/invalid env never throws out of the Operations health page.
+ *
+ * Required for Simpaisa INTEGRATION + CREDENTIALS + WEBHOOK + RECON cards:
+ *   PAYMENT_GATEWAY_ENABLED=true
+ *   PAYMENT_GATEWAY_PROVIDER=SIMPAISA
+ *   SIMPAISA_ENVIRONMENT=sandbox|production
+ *   SIMPAISA_API_BASE_URL (HTTPS base; may be optional in sandbox defaults)
+ *   SIMPAISA_MERCHANT_ID
+ *   SIMPAISA_WEBHOOK_SECRET (presence only — never logged)
+ * Optional: SIMPAISA_OUTBOUND_PROXY_URL
+ * Never returns secret values — only booleans / parsed provider enum.
  */
 function resolvePaymentGatewayCardInputFromEnv(
   env: NodeJS.ProcessEnv = process.env

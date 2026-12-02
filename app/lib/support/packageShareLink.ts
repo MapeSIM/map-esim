@@ -7,6 +7,7 @@
  */
 import { BRAND_SITE_URL } from "@/app/lib/brand";
 import { buildCheckoutHref } from "@/app/lib/plans/plan-utils";
+import { sanitizeDestinationCodeHint } from "@/app/lib/vesim/destinations";
 import type { VesimOffer } from "@/app/lib/vesim/offers";
 
 const OMITTED_FIELD =
@@ -51,18 +52,11 @@ export function normalizePackageShareOfferId(
   return offerId;
 }
 
-/** ISO-2 or region-* / global country hint (same rules as buy deep links). */
+/** ISO-2, region-* / global, or VeSIM sub-territory code (same as buy deep links). */
 export function normalizePackageShareCountry(
   value: unknown
 ): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase();
-  if (/^(region-[a-z0-9-]+|global)$/i.test(trimmed)) {
-    return trimmed.toLowerCase();
-  }
-  return null;
+  return sanitizeDestinationCodeHint(value);
 }
 
 /**

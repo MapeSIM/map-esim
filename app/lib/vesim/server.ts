@@ -1,7 +1,12 @@
 import {
   normalizeDestinations,
+  sanitizeDestinationCodeHint,
   type VesimDestination,
 } from "@/app/lib/vesim/destinations";
+import {
+  filterUnavailableCatalogOffers,
+  isUnavailableCatalogOfferId,
+} from "@/app/lib/vesim/unavailableCatalogOffers";
 import {
   VesimEnvironmentError,
   resolveValidatedVesimBaseUrl,
@@ -114,16 +119,9 @@ export function normalizeOfferId(value: unknown): string {
 }
 
 export function sanitizeCountryHint(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-
-  // Allow ISO country codes and known destination codes (region-*, global).
-  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase();
-  if (/^(region-[a-z0-9-]+|global)$/i.test(trimmed)) {
-    return trimmed.toLowerCase();
-  }
-  return null;
+  // ISO-2, region-*, global, and VeSIM sub-territory codes (BQ-SA, USPR, …).
+  // Offer IDs like discover-in-* never become country hints here.
+  return sanitizeDestinationCodeHint(value);
 }
 
 export function extractCountryHintFromOfferId(offerId: string): string | null {
@@ -454,10 +452,12 @@ export async function fetchPublicOffersForCountry(
     refreshMode: options?.refreshMode,
   });
   const withPakistan = applyPakistanPublicCatalog(key, offers);
-  if (options?.applyAsiaCustomerOverlay === false) {
-    return withPakistan;
-  }
-  return applyAsiaPublicCatalog(key, withPakistan);
+  const priced =
+    options?.applyAsiaCustomerOverlay === false
+      ? withPakistan
+      : applyAsiaPublicCatalog(key, withPakistan);
+  // Hide confirmed live-verify failures from active browse listings.
+  return filterUnavailableCatalogOffers(priced);
 }
 
 /**
@@ -472,7 +472,7 @@ export async function fetchPublicOffersForCountry(
 const loadCachedPublicOffersForCountryBrowse = unstable_cache(
   async (countryKey: string): Promise<VesimOffer[]> =>
     fetchPublicOffersForCountry(countryKey, { refreshMode: "blocking" }),
-  ["public-offers-country-browse-v5-asialink-10gb-pin"],
+  ["public-offers-country-browse-v6-unavailable-filter"],
   { revalidate: PUBLIC_OFFER_SNAPSHOT_STALE_SECONDS }
 );
 
@@ -495,8 +495,13 @@ export async function verifyOfferAuthoritative(options: {
   if (!offerId || offerId.length > 120) {
     return null;
   }
+  // Confirmed unavailable catalog IDs — do not create purchases against them.
+  if (isUnavailableCatalogOfferId(offerId)) {
+    return null;
+  }
 
   const hint = sanitizeCountryHint(options.countryHint);
+  // Only ESIM-XX-… offer IDs contribute a country from the id (never "-in-" slugs).
   const fromId = extractCountryHintFromOfferId(offerId);
   const candidates = Array.from(
     new Set([hint, fromId].filter((value): value is string => Boolean(value)))

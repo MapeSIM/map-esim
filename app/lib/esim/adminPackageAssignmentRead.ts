@@ -15,6 +15,7 @@ import {
   toVerifiedCheckoutOffer,
 } from "@/app/lib/vesim/server";
 import { destinationDisplayName } from "@/app/lib/vesim/destinationPresentation";
+import { filterUnavailableCatalogOffers } from "@/app/lib/vesim/unavailableCatalogOffers";
 import { formatUsdCents } from "@/app/lib/wallet/display";
 
 function formatDateTime(date: Date): string {
@@ -115,7 +116,9 @@ export async function listAdminAssignmentOffers(
   if (!code) return [];
 
   try {
-    const offers = await fetchOffersForCountry(code);
+    const offers = filterUnavailableCatalogOffers(
+      await fetchOffersForCountry(code)
+    );
     const out: AdminOfferOption[] = [];
     for (const offer of offers) {
       const verified = toVerifiedCheckoutOffer(offer, code);

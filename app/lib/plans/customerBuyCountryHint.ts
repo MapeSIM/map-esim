@@ -5,20 +5,16 @@
  * Offline-QA safe — no Prisma, network, or secrets.
  */
 import { countries as staticCountries } from "@/app/data/countries";
-import { slugifyDestination } from "@/app/lib/vesim/destinations";
+import {
+  sanitizeDestinationCodeHint,
+  slugifyDestination,
+} from "@/app/lib/vesim/destinations";
 
 const MAX_DISPLAY_NAME_LEN = 80;
 
 /** Same rules as sanitizeCountryHint / normalizePackageShareCountry for codes. */
 function sanitizeCodeOrRegion(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase();
-  if (/^(region-[a-z0-9-]+|global)$/i.test(trimmed)) {
-    return trimmed.toLowerCase();
-  }
-  return null;
+  return sanitizeDestinationCodeHint(value);
 }
 
 function looksLikeSafeDisplayName(value: string): boolean {

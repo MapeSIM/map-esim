@@ -453,6 +453,19 @@ export type PaymentGatewayCardDefaults = {
 /**
  * Payment gateway readiness card values (pure / offline-QA safe).
  * Callers supply env-derived booleans — never secret values.
+ *
+ * `/admin/operations` mapping (Simpaisa production):
+ * - INTEGRATION → HEALTHY when PAYMENT_GATEWAY_ENABLED=true AND
+ *   PAYMENT_GATEWAY_PROVIDER parses as SIMPAISA|SAFEPAY
+ * - PRODUCTION CREDENTIALS → HEALTHY when Simpaisa env validates
+ *   (SIMPAISA_ENVIRONMENT, SIMPAISA_API_BASE_URL, SIMPAISA_MERCHANT_ID)
+ * - WEBHOOK VERIFICATION → HEALTHY when the active provider webhook secret
+ *   is non-empty (SIMPAISA_WEBHOOK_SECRET or SAFEPAY_WEBHOOK_SECRET)
+ * - PAYMENT RECONCILIATION → HEALTHY when provider is SIMPAISA|SAFEPAY
+ *   (code-path presence; not a live probe)
+ *
+ * Optional: SIMPAISA_OUTBOUND_PROXY_URL (egress). VPS IP 189.31.42.127
+ * (or proxy egress) must be allowlisted with Simpaisa — not checked here.
  */
 export function paymentGatewayCardDefaults(
   input?: PaymentGatewayCardInput

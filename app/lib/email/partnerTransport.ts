@@ -14,9 +14,11 @@ import { EMAIL_LOGO_CID, getEmailLogoAttachment } from "@/app/lib/email/logo";
 import { isValidEmail } from "@/app/lib/email/isValidEmail";
 import {
   normalizeOptionalCc,
+  resolveSmtpSocketFamily,
   sanitizeSmtpFailureDetail,
   SMTP_TLS_MIN_VERSION,
   SMTP_TRANSPORT_TIMEOUT_MS,
+  type MapSmtpTransportOptions,
   type SendChannelMailResult,
 } from "@/app/lib/email/transport";
 
@@ -58,11 +60,13 @@ export function getPartnerChannelTransporter(
     return cached.transporter;
   }
 
-  const transporter = nodemailer.createTransport({
+  const smtpOptions: MapSmtpTransportOptions = {
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.secure,
     requireTLS: config.smtp.requireTLS || undefined,
+    // Default IPv4 — avoids partner billing ETIMEDOUT via broken IPv6 paths.
+    family: resolveSmtpSocketFamily(),
     auth: {
       user: config.smtp.user,
       pass: config.smtp.password,
@@ -74,7 +78,10 @@ export function getPartnerChannelTransporter(
       minVersion: SMTP_TLS_MIN_VERSION,
       servername: config.smtp.host,
     },
-  });
+  };
+  // Variable (not object literal) so createTransport resolves the SMTP overload
+  // despite `family` being omitted from @types/nodemailer.
+  const transporter = nodemailer.createTransport(smtpOptions);
 
   partnerTransporterCache.set(channel, { fingerprint, transporter });
   return transporter;

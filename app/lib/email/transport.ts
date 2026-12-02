@@ -5,6 +5,7 @@
 
 import nodemailer, { type Transporter } from "nodemailer";
 import type { Attachment } from "nodemailer/lib/mailer";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import {
   getEmailConfig,
   sanitizeEmailHeaderValue,
@@ -12,6 +13,17 @@ import {
 } from "@/app/lib/email/config";
 import { EMAIL_LOGO_CID, getEmailLogoAttachment } from "@/app/lib/email/logo";
 import { isValidEmail } from "@/app/lib/email/isValidEmail";
+
+/** Env bag for SMTP helpers — accepts partial maps in QA without requiring NODE_ENV. */
+export type SmtpEnvBag = NodeJS.ProcessEnv | Record<string, string | undefined>;
+
+/**
+ * Nodemailer SMTP options plus runtime `family` (IPv4/IPv6 preference).
+ * `@types/nodemailer` omits `family`, but nodemailer passes it through to the socket.
+ */
+export type MapSmtpTransportOptions = SMTPTransport.Options & {
+  family: 0 | 4 | 6;
+};
 
 type CachedTransporter = {
   fingerprint: string;
@@ -22,12 +34,46 @@ const transporterCache = new Map<EmailChannel, CachedTransporter>();
 
 export const SMTP_TLS_MIN_VERSION = "TLSv1.2";
 
-/** Fail-fast SMTP so serverless runs cannot hang near the Vercel 15s limit. */
+/**
+ * Fail-fast SMTP timeouts.
+ * Vercel: keep tight (near 15s function budget).
+ * VPS / non-Vercel: slightly longer (Hostinger SMTP often needs >4s).
+ * Overrides: SMTP_CONNECTION_TIMEOUT_MS / SMTP_GREETING_TIMEOUT_MS /
+ * SMTP_SOCKET_TIMEOUT_MS (clamped 1000–30000).
+ */
+export function resolveSmtpTimeoutMs(
+  envKey: string,
+  vercelDefault: number,
+  vpsDefault: number,
+  env: SmtpEnvBag = process.env
+): number {
+  const raw = Number((env[envKey] ?? "").trim());
+  if (Number.isFinite(raw) && raw >= 1_000 && raw <= 30_000) {
+    return Math.floor(raw);
+  }
+  const onVercel = (env.VERCEL ?? "").trim() === "1";
+  return onVercel ? vercelDefault : vpsDefault;
+}
+
 export const SMTP_TRANSPORT_TIMEOUT_MS = {
-  connection: 4_000,
-  greeting: 4_000,
-  socket: 5_000,
+  connection: resolveSmtpTimeoutMs("SMTP_CONNECTION_TIMEOUT_MS", 4_000, 10_000),
+  greeting: resolveSmtpTimeoutMs("SMTP_GREETING_TIMEOUT_MS", 4_000, 10_000),
+  socket: resolveSmtpTimeoutMs("SMTP_SOCKET_TIMEOUT_MS", 5_000, 15_000),
 } as const;
+
+/**
+ * Nodemailer `family` (0 = dual stack, 4 = IPv4, 6 = IPv6).
+ * Default 4 avoids ETIMEDOUT when AAAA is advertised but the VPS path is broken.
+ * Override with SMTP_SOCKET_FAMILY=0|4|6.
+ */
+export function resolveSmtpSocketFamily(
+  env: SmtpEnvBag = process.env
+): 0 | 4 | 6 {
+  const raw = (env.SMTP_SOCKET_FAMILY ?? "").trim();
+  if (raw === "0") return 0;
+  if (raw === "6") return 6;
+  return 4;
+}
 
 function fingerprintFor(channel: EmailChannel): string | null {
   const config = getEmailConfig(channel);
@@ -58,11 +104,13 @@ export function getChannelTransporter(
     return cached.transporter;
   }
 
-  const transporter = nodemailer.createTransport({
+  const smtpOptions: MapSmtpTransportOptions = {
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.secure,
     requireTLS: config.smtp.requireTLS || undefined,
+    // Default IPv4 — avoids ETIMEDOUT when IPv6 is advertised but blocked (VPS).
+    family: resolveSmtpSocketFamily(),
     auth: {
       user: config.smtp.user,
       pass: config.smtp.password,
@@ -74,7 +122,10 @@ export function getChannelTransporter(
       minVersion: SMTP_TLS_MIN_VERSION,
       servername: config.smtp.host,
     },
-  });
+  };
+  // Variable (not object literal) so createTransport resolves the SMTP overload
+  // despite `family` being omitted from @types/nodemailer.
+  const transporter = nodemailer.createTransport(smtpOptions);
 
   transporterCache.set(channel, { fingerprint, transporter });
   return transporter;

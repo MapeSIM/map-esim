@@ -11,7 +11,7 @@ import {
 import { fetchPublicDestinationCatalog } from "@/app/lib/vesim/server";
 
 /** Align with public destination catalog cache. */
-export const revalidate = 300;
+export const revalidate = 3600;
 
 function staticFallbackDestinations(): VesimDestination[] {
   return staticCountries.map((item) => {

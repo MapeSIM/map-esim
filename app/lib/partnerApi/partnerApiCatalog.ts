@@ -21,6 +21,7 @@ import {
   sanitizeCountryHint,
   toVerifiedCheckoutOffer,
 } from "@/app/lib/vesim/server";
+import { filterUnavailableCatalogOffers } from "@/app/lib/vesim/unavailableCatalogOffers";
 import { formatUsdCents } from "@/app/lib/wallet/display";
 
 export type PartnerApiDestinationRow = {
@@ -176,7 +177,9 @@ export async function listPartnerApiDestinations(options: {
     const raw = Array.isArray(snap.offersJson)
       ? (snap.offersJson as unknown as VesimOffer[])
       : [];
-    const offers = applyPakistanPublicCatalog(code, raw);
+    const offers = filterUnavailableCatalogOffers(
+      applyPakistanPublicCatalog(code, raw)
+    );
     let minCents: number | null = null;
     for (const offer of offers) {
       const mapped = mapSnapshotOffer({
@@ -291,12 +294,15 @@ export async function listPartnerApiOffers(options: {
         const raw = Array.isArray(snap.offersJson)
           ? (snap.offersJson as unknown as VesimOffer[])
           : [];
-        let pricedOffers = applyPakistanPublicCatalog(code, raw);
+        let pricedOffers = filterUnavailableCatalogOffers(
+          applyPakistanPublicCatalog(code, raw)
+        );
 
         // Live refresh only when explicitly requested (API clients).
         // Portal uses snapshotOnly to avoid N× provider round-trips.
         if (!snapshotOnly) {
           try {
+            // fetchPublicOffersForCountry already drops unavailable IDs.
             pricedOffers = applyPakistanPublicCatalog(
               code,
               await fetchPublicOffersForCountry(code, {
@@ -377,7 +383,9 @@ export async function getPartnerApiOffer(options: {
     const raw = Array.isArray(snap.offersJson)
       ? (snap.offersJson as unknown as VesimOffer[])
       : [];
-    for (const offer of applyPakistanPublicCatalog(code, raw)) {
+    for (const offer of filterUnavailableCatalogOffers(
+      applyPakistanPublicCatalog(code, raw)
+    )) {
       const id = normalizeOfferId(
         String((offer as VesimOffer).offerId ?? (offer as VesimOffer).id ?? "")
       );

@@ -44,6 +44,34 @@ export function isIso2CountryCode(code: string | null | undefined): boolean {
   return /^[A-Za-z]{2}$/.test((code || "").trim());
 }
 
+/**
+ * Checkout / share / buy country hints.
+ * Accepts ISO-2, region-*, global, and VeSIM sub-territory / product codes
+ * (BQ-SA, USPR, GB-SCT, …). Never treats `-in-` inside an offerId as a country.
+ * Offline-QA safe — no Prisma / network.
+ */
+export function sanitizeDestinationCodeHint(
+  value: unknown
+): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 32) return null;
+
+  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase();
+  if (/^(region-[a-z0-9-]+|global)$/i.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+
+  // Provider product / sub-territory codes only (not display names like "Pakistan"):
+  // USPR | BQ-SA | GP-MG | GB-SCT | ES-XCI — 2–4 letters, optional -suffix ≤4.
+  if (!/^[A-Za-z]{2,4}(?:-[A-Za-z0-9]{1,4})?$/.test(trimmed)) {
+    return null;
+  }
+  // Require either length > 2 (USPR) or a hyphenated sub-territory (BQ-SA).
+  if (trimmed.length === 2) return null;
+  return trimmed.toUpperCase();
+}
+
 export function destinationSlug(raw: {
   code?: string;
   name?: string;

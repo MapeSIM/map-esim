@@ -23,6 +23,8 @@ import {
   SMTP_TLS_MIN_VERSION,
   SMTP_TRANSPORT_TIMEOUT_MS,
   clearTransporterCache,
+  resolveSmtpSocketFamily,
+  resolveSmtpTimeoutMs,
 } from "../app/lib/email/transport";
 import { renderOtpEmailHtml, renderOtpEmailText } from "../app/lib/email/otpTemplate";
 import {
@@ -190,9 +192,32 @@ function main() {
     assert.equal(tls587.tls.requireTLS, true);
   }
   assert.equal(SMTP_TLS_MIN_VERSION, "TLSv1.2");
-  assert.equal(SMTP_TRANSPORT_TIMEOUT_MS.connection, 4_000);
-  assert.equal(SMTP_TRANSPORT_TIMEOUT_MS.greeting, 4_000);
-  assert.equal(SMTP_TRANSPORT_TIMEOUT_MS.socket, 5_000);
+  // Defaults: Vercel 4s/4s/5s; VPS (non-VERCEL) 10s/10s/15s. Env overrides win.
+  const onVercel = (process.env.VERCEL ?? "").trim() === "1";
+  assert.equal(
+    SMTP_TRANSPORT_TIMEOUT_MS.connection,
+    onVercel ? 4_000 : 10_000
+  );
+  assert.equal(
+    SMTP_TRANSPORT_TIMEOUT_MS.greeting,
+    onVercel ? 4_000 : 10_000
+  );
+  assert.equal(SMTP_TRANSPORT_TIMEOUT_MS.socket, onVercel ? 5_000 : 15_000);
+  assert.equal(resolveSmtpSocketFamily({}), 4);
+  assert.equal(resolveSmtpSocketFamily({ SMTP_SOCKET_FAMILY: "6" }), 6);
+  assert.equal(resolveSmtpSocketFamily({ SMTP_SOCKET_FAMILY: "0" }), 0);
+  assert.equal(
+    resolveSmtpTimeoutMs("SMTP_CONNECTION_TIMEOUT_MS", 4_000, 10_000, {
+      SMTP_CONNECTION_TIMEOUT_MS: "12000",
+    }),
+    12_000
+  );
+  assert.equal(
+    resolveSmtpTimeoutMs("SMTP_CONNECTION_TIMEOUT_MS", 4_000, 10_000, {
+      VERCEL: "1",
+    }),
+    4_000
+  );
   const transportSrc = readFileSync(
     path.join(process.cwd(), "app/lib/email/transport.ts"),
     "utf8"
@@ -200,7 +225,14 @@ function main() {
   assert.match(transportSrc, /minVersion:\s*SMTP_TLS_MIN_VERSION/);
   assert.match(transportSrc, /connectionTimeout:\s*SMTP_TRANSPORT_TIMEOUT_MS\.connection/);
   assert.match(transportSrc, /servername:\s*config\.smtp\.host/);
+  assert.match(transportSrc, /resolveSmtpSocketFamily/);
+  assert.match(transportSrc, /SMTP_CONNECTION_TIMEOUT_MS/);
   assert.doesNotMatch(transportSrc, /rejectUnauthorized:\s*false/);
+  const partnerTransportSrc = readFileSync(
+    path.join(process.cwd(), "app/lib/email/partnerTransport.ts"),
+    "utf8"
+  );
+  assert.match(partnerTransportSrc, /resolveSmtpSocketFamily/);
 
   console.log("7) Header sanitization");
   assert.equal(

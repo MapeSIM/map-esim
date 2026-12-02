@@ -145,7 +145,7 @@ async function main() {
   );
   console.log("   ok");
 
-  console.log("3) Same IDs update details; superset accepts; subset/incomparable pending");
+  console.log("3) Same IDs update details; superset and discontinued subset accept; incomparable pending");
   const priced = pk15.map((item, index) =>
     index === 0 ? { ...item, priceUSD: 99 } : item
   );
@@ -169,10 +169,9 @@ async function main() {
     current: currentView(asia33),
     candidate: asia24,
   });
-  assert.equal(subset.action, "pending");
-  if (subset.action !== "pending") throw new Error("unreachable");
+  assert.equal(subset.action, "accept");
+  if (subset.action !== "accept") throw new Error("unreachable");
   assert.equal(subset.reason, "subset");
-  assert.equal(subset.reset, true);
 
   const incomparable = decidePublicOfferSnapshotWrite({
     current: currentView(asia24),
@@ -183,25 +182,26 @@ async function main() {
   assert.equal(incomparable.reason, "incomparable");
   console.log("   ok");
 
-  console.log("4) Pending confirms only after 3 matches over 30 minutes");
+  console.log("4) Incomparable confirms only after 3 matches over 30 minutes");
   assert.equal(PUBLIC_OFFER_PENDING_CONFIRMATIONS, 3);
   assert.equal(PUBLIC_OFFER_PENDING_WINDOW_MS, 30 * 60 * 1000);
   const t0 = new Date("2026-08-20T00:00:00.000Z");
   const pendingView = {
     ...currentView(asia33),
-    pendingIdFingerprint: normalizePublicSnapshotOffers(asia24)?.idFingerprint ?? null,
+    pendingIdFingerprint:
+      normalizePublicSnapshotOffers(other24)?.idFingerprint ?? null,
     pendingConfirmCount: 2,
     pendingFirstSeenAt: t0,
   };
   const tooSoon = decidePublicOfferSnapshotWrite({
     current: pendingView,
-    candidate: asia24,
+    candidate: other24,
     now: new Date(t0.getTime() + 10 * 60 * 1000),
   });
   assert.equal(tooSoon.action, "pending");
   const confirmed = decidePublicOfferSnapshotWrite({
     current: pendingView,
-    candidate: asia24,
+    candidate: other24,
     now: new Date(t0.getTime() + PUBLIC_OFFER_PENDING_WINDOW_MS),
   });
   assert.equal(confirmed.action, "accept");

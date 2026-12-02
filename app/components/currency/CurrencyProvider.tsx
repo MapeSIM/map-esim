@@ -21,7 +21,11 @@ import {
 } from "@/app/lib/currency/currencies";
 import { pathnameNeedsLiveCurrencyRates } from "@/app/lib/currency/currencyRatesScope";
 import { resolveAutoDisplayCurrency } from "@/app/lib/currency/destinationCurrency";
-import { formatMoney, type CurrencyRates } from "@/app/lib/currency/format";
+import {
+  formatMoney,
+  mergeUsdCurrencyRatesWithFixedPkr,
+  type CurrencyRates,
+} from "@/app/lib/currency/format";
 import { setCurrencyPreferenceAction } from "@/app/lib/cookies/preferenceActions";
 import {
   CURRENCY_PREFERENCE_COOKIE,
@@ -124,16 +128,13 @@ export function CurrencyProvider({
 
     async function loadRates() {
       try {
-        const response = await fetch("/api/currency/rates", {
-          cache: "force-cache",
-        });
+        // Default fetch cache (respects Cache-Control). Never force-cache —
+        // mobile browsers were keeping pre-pin FX bodies with market PKR.
+        const response = await fetch("/api/currency/rates");
         const data = await response.json();
         if (cancelled) return;
         if (data?.rates && typeof data.rates === "object") {
-          setRates({
-            ...FALLBACK_USD_RATES,
-            ...data.rates,
-          });
+          setRates(mergeUsdCurrencyRatesWithFixedPkr(data.rates));
         }
         liveRatesLoadedRef.current = true;
       } catch {

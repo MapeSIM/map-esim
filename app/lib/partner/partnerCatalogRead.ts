@@ -23,6 +23,7 @@ import {
   sanitizeCountryHint,
   toVerifiedCheckoutOffer,
 } from "@/app/lib/vesim/server";
+import { filterUnavailableCatalogOffers } from "@/app/lib/vesim/unavailableCatalogOffers";
 import { formatUsdCents } from "@/app/lib/wallet/display";
 import { PublicOfferSnapshotError } from "@/app/lib/vesim/publicOfferSnapshot";
 
@@ -110,7 +111,9 @@ async function loadDestinationRetailStats(): Promise<
       const raw = Array.isArray(snap.offersJson)
         ? (snap.offersJson as unknown as VesimOffer[])
         : [];
-      const offers = applyPakistanPublicCatalog(code, raw);
+      const offers = filterUnavailableCatalogOffers(
+        applyPakistanPublicCatalog(code, raw)
+      );
       let planCount = 0;
       let minRetailCents: number | null = null;
       for (const offer of offers) {

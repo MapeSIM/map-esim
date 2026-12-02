@@ -260,7 +260,19 @@ export function publicOriginForDomain(
   return RETAIL_SITE_ORIGIN;
 }
 
-/** Auth callback allowlist — all three public site origins. */
+/**
+ * Auth callback allowlist — apex + www for all three public sites.
+ * www is included so Auth.js redirect/callback cookies on www hosts are not
+ * rejected; prefer Nginx www→apex redirects in production to avoid split
+ * `__Host-` sessions between www and apex.
+ */
 export function multiDomainAllowedOrigins(): string[] {
-  return [RETAIL_SITE_ORIGIN, PARTNER_SITE_ORIGIN, SANDBOX_SITE_ORIGIN];
+  return [
+    RETAIL_SITE_ORIGIN,
+    `https://www.${RETAIL_SITE_HOST}`,
+    PARTNER_SITE_ORIGIN,
+    `https://www.${PARTNER_SITE_HOST}`,
+    SANDBOX_SITE_ORIGIN,
+    `https://www.${SANDBOX_SITE_HOST}`,
+  ];
 }

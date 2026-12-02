@@ -3,6 +3,7 @@ import {
   calculateRetailPriceUsd,
   type RetailAllowanceInput,
 } from "@/app/lib/pricing/retailPrice";
+import { filterUnavailableCatalogOffers } from "@/app/lib/vesim/unavailableCatalogOffers";
 
 export type VesimRoamingCountry = {
   country: string;
@@ -328,7 +329,7 @@ export function toPublicVesimOffer(offer: VesimOffer): VesimOffer {
 }
 
 export function toPublicVesimOffers(offers: VesimOffer[]): VesimOffer[] {
-  return offers.map(toPublicVesimOffer);
+  return filterUnavailableCatalogOffers(offers).map(toPublicVesimOffer);
 }
 
 /**

@@ -17,7 +17,11 @@ import {
   isCheckoutDisplayUsd,
   usdCentsToCatalogAmount,
 } from "../app/lib/currency/checkoutMoney";
-import { convertFromUsd, formatMoney } from "../app/lib/currency/format";
+import {
+  convertFromUsd,
+  formatMoney,
+  mergeUsdCurrencyRatesWithFixedPkr,
+} from "../app/lib/currency/format";
 import { formatUsdCents } from "../app/lib/wallet/display";
 
 const root = join(__dirname, "..");
@@ -51,7 +55,19 @@ function main() {
   assert.doesNotMatch(helper, /-\s*cents|cents\s*\*\s*-1/);
   assert.match(formatSrc, /convertFromUsd/);
   assert.match(formatSrc, /formatMoney/);
+  assert.match(formatSrc, /mergeUsdCurrencyRatesWithFixedPkr/);
+  assert.match(formatSrc, /merged\.PKR = FALLBACK_USD_RATES\.PKR/);
   assert.match(provider, /formatPrice: \(amountUsd\) => formatMoney\(amountUsd, currency, rates\)/);
+  assert.match(provider, /mergeUsdCurrencyRatesWithFixedPkr\(data\.rates\)/);
+  assert.doesNotMatch(provider, /cache:\s*["']force-cache["']/);
+  assert.equal(
+    mergeUsdCurrencyRatesWithFixedPkr({ PKR: 276.75, EUR: 0.91 }).PKR,
+    293
+  );
+  assert.equal(
+    mergeUsdCurrencyRatesWithFixedPkr({ PKR: 276.75, EUR: 0.91 }).EUR,
+    0.91
+  );
   console.log("PASS catalog_formatter_and_pkr_rate_unchanged");
 
   const cents = 1299;
@@ -127,9 +143,15 @@ function main() {
   assert.match(confirmForm, /CheckoutDisplayCurrencyNote/);
   assert.doesNotMatch(confirmForm, /formatUsdCents/);
   assert.doesNotMatch(promoSection, /formatUsdCents/);
-  assert.match(promoSection, /CheckoutMoney cents=\{originalCents\}/);
-  assert.match(promoSection, /CheckoutMoney cents=\{discountCents\} signed/);
-  assert.match(promoSection, /CheckoutMoney cents=\{totalCents\}/);
+  assert.match(
+    promoSection,
+    /CheckoutMoney[\s\S]*?cents=\{originalCents\}/
+  );
+  assert.match(
+    promoSection,
+    /CheckoutMoney[\s\S]*?cents=\{discountCents\}[\s\S]*?signed/
+  );
+  assert.match(promoSection, /CheckoutMoney[\s\S]*?cents=\{totalCents\}/);
   console.log("PASS checkout_forms_use_shared_component");
 
   const moneyRows = [

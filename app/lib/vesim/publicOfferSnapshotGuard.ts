@@ -1,6 +1,10 @@
 /**
  * Shared DATABASE_URL / confirmation guards for public-offer snapshot seed
  * and control CLIs. Never logs the raw URL or credentials.
+ *
+ * Request-path refresh timeout / last-good fallback lives in
+ * publicOfferSnapshot.ts (`PUBLIC_OFFER_REFRESH_TIMEOUT_MS`) and
+ * publicOfferSnapshotRefresh.ts — this module does not alter lease/CAS rules.
  */
 import {
   PUBLIC_OFFER_SNAPSHOT_ALLOWED_DATABASE_ENV,

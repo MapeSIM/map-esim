@@ -16,8 +16,10 @@ import {
  * and Google legal-consent gating flags already stored on the JWT.
  */
 export const authConfig = {
-  // Required for self-hosted / reverse-proxy production (DigitalOcean, nginx).
+  // Required for self-hosted / reverse-proxy production (Hostinger/nginx).
   // Auth.js only auto-trusts Vercel/Cloudflare Pages otherwise.
+  // AUTH_URL is often https://mapesim.com for all three PM2 apps; partner/store
+  // must use publicUrlForRequest + redirect allowlist (not Auth.js nextUrl alone).
   trustHost: true,
   pages: {
     signIn: "/signin",

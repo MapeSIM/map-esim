@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { toPublicVesimOffer, type VesimOffer } from "@/app/lib/vesim/offers";
 
-/** Confirmations required before a subset/incomparable set may replace last-good. */
+/**
+ * Confirmations required before an incomparable ID set may replace last-good.
+ * A complete live catalog that only drops stored IDs (strict subset) is accepted
+ * immediately so discontinued offers leave public listings. Orders are untouched.
+ */
 export const PUBLIC_OFFER_PENDING_CONFIRMATIONS = 3;
 /** Minimum wall time the same pending fingerprint must persist. */
 export const PUBLIC_OFFER_PENDING_WINDOW_MS = 30 * 60 * 1000;
@@ -11,8 +15,20 @@ export const PUBLIC_OFFER_SNAPSHOT_STALE_MS =
   PUBLIC_OFFER_SNAPSHOT_STALE_SECONDS * 1000;
 /** Refresh lease TTL — serializes writers; request path uses the GET timeout. */
 export const PUBLIC_OFFER_SNAPSHOT_LEASE_MS = 30_000;
-/** Hard bound for a public provider GET (below typical 10s function limit). */
-export const PUBLIC_OFFER_REFRESH_TIMEOUT_MS = 4_000;
+/**
+ * Hard bound for a public provider GET during leased snapshot refresh.
+ * Default 4s keeps browse snappy; VPS may raise via PUBLIC_OFFER_REFRESH_TIMEOUT_MS
+ * (clamped 2000–15000). On timeout the last-good snapshot is returned.
+ */
+function resolvePublicOfferRefreshTimeoutMs(): number {
+  const raw = Number((process.env.PUBLIC_OFFER_REFRESH_TIMEOUT_MS ?? "").trim());
+  if (Number.isFinite(raw) && raw >= 2_000 && raw <= 15_000) {
+    return Math.floor(raw);
+  }
+  return 4_000;
+}
+export const PUBLIC_OFFER_REFRESH_TIMEOUT_MS =
+  resolvePublicOfferRefreshTimeoutMs();
 /** Flag-off / missing-table Data Cache TTL (origin/main bounded behavior). */
 export const PUBLIC_OFFER_FLAG_OFF_REVALIDATE_SECONDS = 300;
 /** Seeded destinations / advertised-with-offers destinations. */
@@ -159,7 +175,7 @@ export function idSetsEqual(left: string[], right: string[]): boolean {
 export type PublicOfferWriteDecision =
   | {
       action: "accept";
-      reason: "insert" | "same_ids" | "superset" | "confirmed_pending";
+      reason: "insert" | "same_ids" | "superset" | "subset" | "confirmed_pending";
       normalized: NonNullable<ReturnType<typeof normalizePublicSnapshotOffers>>;
       clearPending: boolean;
     }
@@ -232,12 +248,17 @@ export function decidePublicOfferSnapshotWrite(options: {
     };
   }
 
-  const pendingReason: "subset" | "incomparable" = isSubsetIdSet(
-    candidateIds,
-    currentIds
-  )
-    ? "subset"
-    : "incomparable";
+  // Complete live catalog omitted stored IDs and added none. Drop those IDs now.
+  if (isSubsetIdSet(candidateIds, currentIds)) {
+    return {
+      action: "accept",
+      reason: "subset",
+      normalized,
+      clearPending: true,
+    };
+  }
+
+  const pendingReason: "incomparable" = "incomparable";
 
   const samePending =
     current.pendingIdFingerprint != null &&

@@ -61,6 +61,8 @@ function main() {
   );
   assert.match(provider, /never lock in auto-PKR|Persist only an explicit manual/i);
   assert.match(provider, /useSearchParams/);
+  assert.match(provider, /mergeUsdCurrencyRatesWithFixedPkr/);
+  assert.doesNotMatch(provider, /cache:\s*["']force-cache["']/);
   console.log("PASS provider_manual_overrides_auto");
 
   const selector = read("app/components/currency/CurrencySelector.tsx");
