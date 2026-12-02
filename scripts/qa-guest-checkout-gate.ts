@@ -77,9 +77,15 @@ function main() {
   assert.match(client, /SimpaisaWalletFields/);
   assert.match(client, /filterSimpaisaMobileWalletMethods/);
   assert.match(client, /mobile_wallet/);
-  assert.match(client, /Sign in to checkout|sign in or create an account/i);
-  assert.match(client, /href="\/signin/);
-  assert.match(client, /href="\/signup/);
+  // Guest-off keeps checkout UI visible; only completion is gated.
+  assert.doesNotMatch(client, /CheckoutUnavailable|if \(!guestCheckoutEnabled\) \{\s*return/);
+  assert.match(client, /GuestSignInPrompt|Sign in to complete checkout/i);
+  assert.match(
+    client,
+    /if \(!guestCheckoutEnabled\)[\s\S]*GUEST_CHECKOUT_SIGN_IN_MESSAGE|Guest checkout is currently unavailable/
+  );
+  assert.match(client, /href=\{SIGN_IN_HREF\}|href="\/signin|callbackUrl=%2Faccount%2Fesim%2Fbuy/);
+  assert.match(client, /href=\{SIGN_UP_HREF\}|href="\/signup/);
   assert.doesNotMatch(client, /NEXT_PUBLIC_ENABLE_GUEST/);
 
   console.log("6) Admin panel + API toggle use effective status");

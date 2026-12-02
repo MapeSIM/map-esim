@@ -39,43 +39,52 @@ type CheckoutResponse = {
 
 type ManualSettings = PublicManualPaymentConfig;
 
-function CheckoutUnavailable() {
+const ACCOUNT_BUY_CALLBACK = encodeURIComponent("/account/esim/buy");
+const SIGN_IN_HREF = `/signin?callbackUrl=${ACCOUNT_BUY_CALLBACK}`;
+const SIGN_UP_HREF = `/signup?callbackUrl=${ACCOUNT_BUY_CALLBACK}`;
+
+const GUEST_CHECKOUT_SIGN_IN_MESSAGE =
+  "Guest checkout is currently unavailable. Please sign in or create an account to complete this purchase.";
+
+function GuestSignInPrompt({ className }: { className?: string }) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[var(--page-bg)] px-4 text-[var(--heading)] sm:px-6">
-      <h1 className="text-center text-2xl font-bold sm:text-4xl">
-        Sign in to checkout
-      </h1>
-      <p className="mt-3 max-w-md text-center text-sm text-[var(--text-muted)] sm:text-base">
-        Guest checkout is currently unavailable. Please sign in or create an
-        account to buy an eSIM from your account.
+    <div
+      className={
+        className ??
+        "rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-2)] p-4 sm:p-5"
+      }
+      role="status"
+    >
+      <p className="text-sm font-semibold text-[var(--heading)]">
+        Sign in to complete checkout
       </p>
-      <div className="mt-8 flex w-full max-w-sm flex-col gap-3 sm:w-auto sm:flex-row">
+      <p className="mt-1 text-sm text-[var(--text-muted)]">
+        You can review this plan and payment options below. Completing a
+        purchase requires a signed-in account while guest checkout is off.
+      </p>
+      <div className="mt-4 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Link
-          href="/signin?callbackUrl=%2Faccount%2Fesim%2Fbuy"
-          className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[var(--accent-strong)] px-6 text-sm font-bold text-[var(--accent-ink)] transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]/60"
+          href={SIGN_IN_HREF}
+          className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-[var(--accent-strong)] px-5 text-sm font-bold text-[var(--accent-ink)] transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]/60"
         >
           Sign in
         </Link>
         <Link
-          href="/signup?callbackUrl=%2Faccount%2Fesim%2Fbuy"
-          className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-6 text-sm font-bold text-[var(--heading)] transition hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]/60"
+          href={SIGN_UP_HREF}
+          className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-5 text-sm font-bold text-[var(--heading)] transition hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]/60"
         >
           Create account
         </Link>
       </div>
-      <Link
-        href="/contact"
-        className="mt-6 text-sm font-semibold text-[var(--accent-strong)] underline-offset-2 hover:underline"
-      >
-        Contact support
-      </Link>
-    </main>
+    </div>
   );
 }
 
 function CheckoutContent({
+  guestCheckoutEnabled,
   enabledSimpaisaOperatorIds,
 }: {
+  guestCheckoutEnabled: boolean;
   enabledSimpaisaOperatorIds: readonly string[];
 }) {
   const searchParams = useSearchParams();
@@ -198,6 +207,12 @@ function CheckoutContent({
 
   async function pay() {
     if (!offer || payLoading || submitLockRef.current) {
+      return;
+    }
+
+    // Keep the checkout UI browsable; only block completion when guest is off.
+    if (!guestCheckoutEnabled) {
+      setMessage(GUEST_CHECKOUT_SIGN_IN_MESSAGE);
       return;
     }
 
@@ -348,6 +363,12 @@ function CheckoutContent({
         <p className="mt-2 max-w-xl text-sm text-[var(--text-muted)] sm:text-base">
           Review your eSIM plan and complete payment
         </p>
+
+        {!guestCheckoutEnabled ? (
+          <div className="mt-6">
+            <GuestSignInPrompt />
+          </div>
+        ) : null}
 
         <div className="mt-8 grid min-w-0 items-start gap-6 overflow-x-hidden lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
           <div className="min-w-0 space-y-5 overflow-x-hidden">
@@ -605,7 +626,23 @@ function CheckoutContent({
             {message && (
               <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 text-[var(--danger-text)]">
                 {message}
-                {message.toLowerCase().includes("unavailable") ? (
+                {message === GUEST_CHECKOUT_SIGN_IN_MESSAGE ||
+                message.toLowerCase().includes("sign in") ? (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <Link
+                      href={SIGN_IN_HREF}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Sign in
+                    </Link>
+                    <Link
+                      href={SIGN_UP_HREF}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Create account
+                    </Link>
+                  </div>
+                ) : message.toLowerCase().includes("unavailable") ? (
                   <p className="mt-3">
                     <Link
                       href="/contact"
@@ -632,10 +669,6 @@ export default function CheckoutClient({
   /** Admin-enabled Simpaisa operator ids (`100007` / `100008`). */
   enabledSimpaisaOperatorIds?: readonly string[];
 }) {
-  if (!guestCheckoutEnabled) {
-    return <CheckoutUnavailable />;
-  }
-
   return (
     <Suspense
       fallback={
@@ -645,6 +678,7 @@ export default function CheckoutClient({
       }
     >
       <CheckoutContent
+        guestCheckoutEnabled={guestCheckoutEnabled}
         enabledSimpaisaOperatorIds={enabledSimpaisaOperatorIds}
       />
     </Suspense>
