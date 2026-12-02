@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCurrency } from "@/app/components/currency/CurrencyProvider";
 import { CheckoutTrustPanel } from "@/app/components/account/CheckoutTrustPanel";
 import { CheckoutCompatibilityCheck } from "@/app/components/account/CheckoutCompatibilityModal";
 import { ManualPaymentDetailsBox } from "@/app/components/account/ManualPaymentDetailsBox";
+import SimpaisaWalletFields from "@/app/components/account/SimpaisaWalletFields";
+import { filterSimpaisaMobileWalletMethods } from "@/app/components/account/simpaisaWalletMethodPresentation";
 import type { PublicManualPaymentConfig } from "@/app/lib/payments/manualPaymentConfigShared";
 import { writeHomeEsimUsageLookup } from "@/app/lib/esim/homeUsageLookupShared";
+
+type GuestPaymentMethod = "mobile_wallet" | "safepay" | "manual";
 
 type VerifiedOffer = {
   offerId: string;
@@ -69,7 +73,11 @@ function CheckoutUnavailable() {
   );
 }
 
-function CheckoutContent() {
+function CheckoutContent({
+  enabledSimpaisaOperatorIds,
+}: {
+  enabledSimpaisaOperatorIds: readonly string[];
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { formatPrice } = useCurrency();
@@ -80,6 +88,12 @@ function CheckoutContent() {
     "";
   const countryHint = searchParams.get("country")?.trim() || "";
 
+  const mobileWalletMethods = useMemo(
+    () => filterSimpaisaMobileWalletMethods(enabledSimpaisaOperatorIds),
+    [enabledSimpaisaOperatorIds]
+  );
+  const mobileWalletAvailable = mobileWalletMethods.length > 0;
+
   const [offer, setOffer] = useState<VerifiedOffer | null>(null);
   const [customerEmail, setCustomerEmail] = useState("");
   const [loading, setLoading] = useState(true);
@@ -87,13 +101,15 @@ function CheckoutContent() {
   const [unavailable, setUnavailable] = useState(false);
   const [message, setMessage] = useState("");
 
-  // Manual Payment States — guest card (Safepay) requires account checkout.
-  const [paymentMethod, setPaymentMethod] = useState<"safepay" | "manual">(
-    "manual"
+  // Guest Safepay / Simpaisa hosted checkout require a signed-in account.
+  // Manual transfer stays guest-capable when admin-enabled.
+  const [paymentMethod, setPaymentMethod] = useState<GuestPaymentMethod>(
+    mobileWalletAvailable ? "mobile_wallet" : "manual"
   );
   const [manualSettings, setManualSettings] = useState<ManualSettings | null>(null);
   const [senderName, setSenderName] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
+  const [simpaisaFieldsReady, setSimpaisaFieldsReady] = useState(false);
 
   const idempotencyKeyRef = useRef<string>("");
   const submitLockRef = useRef(false);
@@ -152,9 +168,14 @@ function CheckoutContent() {
           if (manualData?.success && manualData?.config) {
             const config = manualData.config as PublicManualPaymentConfig;
             setManualSettings(config);
-            if (config.enabled) {
-              setPaymentMethod("manual");
-            }
+            // Prefer admin-enabled Simpaisa wallets; fall back to manual transfer.
+            setPaymentMethod((prev) => {
+              if (mobileWalletAvailable) return "mobile_wallet";
+              if (config.enabled) return "manual";
+              return prev;
+            });
+          } else if (mobileWalletAvailable) {
+            setPaymentMethod("mobile_wallet");
           }
         }
       } catch {
@@ -173,7 +194,7 @@ function CheckoutContent() {
     return () => {
       cancelled = true;
     };
-  }, [offerId, countryHint]);
+  }, [offerId, countryHint, mobileWalletAvailable]);
 
   async function pay() {
     if (!offer || payLoading || submitLockRef.current) {
@@ -189,6 +210,14 @@ function CheckoutContent() {
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setMessage("Please enter a valid email address");
+      return;
+    }
+
+    if (paymentMethod === "mobile_wallet") {
+      // Hosted JazzCash/Easypaisa Verify requires durable account checkout.
+      setMessage(
+        "JazzCash / Easypaisa payment requires a signed-in account. Please sign in and buy this plan from your account, or use manual payment below."
+      );
       return;
     }
 
@@ -361,13 +390,37 @@ function CheckoutContent() {
               </dl>
             </section>
 
-            {/* Payment Method Selection */}
-            {manualSettings?.enabled && (
+            {/* Payment Method Selection — include admin-enabled Simpaisa wallets */}
+            {mobileWalletAvailable || manualSettings?.enabled ? (
               <section className="min-w-0 overflow-x-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-6">
                 <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-soft)] mb-3">
                   Select Payment Method
                 </h2>
-                <div className="grid min-w-0 grid-cols-2 gap-3">
+                <div
+                  className={`grid min-w-0 gap-3 ${
+                    mobileWalletAvailable && manualSettings?.enabled
+                      ? "grid-cols-1 sm:grid-cols-3"
+                      : "grid-cols-2"
+                  }`}
+                >
+                  {mobileWalletAvailable ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod("mobile_wallet");
+                        setMessage("");
+                      }}
+                      className={`p-3 rounded-xl border text-sm font-semibold transition ${
+                        paymentMethod === "mobile_wallet"
+                          ? "border-[var(--accent-strong)] bg-[var(--accent-strong)]/10 text-[var(--heading)]"
+                          : "border-[var(--border)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {mobileWalletMethods.length === 1
+                        ? mobileWalletMethods[0]!.label
+                        : "JazzCash / Easypaisa"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => {
@@ -384,20 +437,51 @@ function CheckoutContent() {
                   >
                     Online Payment (Sign in)
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("manual")}
-                    className={`p-3 rounded-xl border text-sm font-semibold transition ${
-                      paymentMethod === "manual"
-                        ? "border-[var(--accent-strong)] bg-[var(--accent-strong)]/10 text-[var(--heading)]"
-                        : "border-[var(--border)] text-[var(--text-muted)]"
-                    }`}
-                  >
-                    Manual (JazzCash / Bank)
-                  </button>
+                  {manualSettings?.enabled ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod("manual");
+                        setMessage("");
+                      }}
+                      className={`p-3 rounded-xl border text-sm font-semibold transition ${
+                        paymentMethod === "manual"
+                          ? "border-[var(--accent-strong)] bg-[var(--accent-strong)]/10 text-[var(--heading)]"
+                          : "border-[var(--border)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      Manual (JazzCash / Bank)
+                    </button>
+                  ) : null}
                 </div>
               </section>
-            )}
+            ) : null}
+
+            {/* Hosted Simpaisa wallets — admin-filtered; guest completes after sign-in */}
+            {paymentMethod === "mobile_wallet" && mobileWalletAvailable ? (
+              <section className="min-w-0 space-y-3 overflow-x-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-6">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--accent-strong)]">
+                  Mobile wallet payment
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Select JazzCash or Easypaisa below. Completing payment requires
+                  a signed-in account checkout (same flow as card).
+                </p>
+                <SimpaisaWalletFields
+                  usdCents={Math.max(
+                    1,
+                    Math.round(Number(offer.priceUSD) * 100)
+                  )}
+                  enabledOperatorIds={enabledSimpaisaOperatorIds}
+                  onValidityChange={setSimpaisaFieldsReady}
+                />
+                <p className="text-xs text-[var(--text-muted)]">
+                  {simpaisaFieldsReady
+                    ? "Ready — continue to sign in and pay from your account."
+                    : "Choose a wallet and enter your mobile number to continue."}
+                </p>
+              </section>
+            ) : null}
 
             {/* Manual Payment Details & Upload Box */}
             {paymentMethod === "manual" && manualSettings?.enabled && (
@@ -500,11 +584,18 @@ function CheckoutContent() {
               <button
                 type="button"
                 onClick={pay}
-                disabled={payLoading}
+                disabled={
+                  payLoading ||
+                  (paymentMethod === "mobile_wallet" && !simpaisaFieldsReady)
+                }
                 aria-busy={payLoading}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent-strong)] px-4 py-3 font-bold text-[var(--accent-ink)] disabled:cursor-not-allowed disabled:bg-[var(--accent)]"
               >
-                {payLoading ? "Redirecting to Safepay..." : "Pay with Safepay"}
+                {payLoading
+                  ? "Please wait…"
+                  : paymentMethod === "mobile_wallet"
+                    ? "Continue to sign in"
+                    : "Pay with Safepay"}
               </button>
             )}
 
@@ -535,8 +626,11 @@ function CheckoutContent() {
 
 export default function CheckoutClient({
   guestCheckoutEnabled,
+  enabledSimpaisaOperatorIds = [],
 }: {
   guestCheckoutEnabled: boolean;
+  /** Admin-enabled Simpaisa operator ids (`100007` / `100008`). */
+  enabledSimpaisaOperatorIds?: readonly string[];
 }) {
   if (!guestCheckoutEnabled) {
     return <CheckoutUnavailable />;
@@ -550,7 +644,9 @@ export default function CheckoutClient({
         </main>
       }
     >
-      <CheckoutContent />
+      <CheckoutContent
+        enabledSimpaisaOperatorIds={enabledSimpaisaOperatorIds}
+      />
     </Suspense>
   );
 }

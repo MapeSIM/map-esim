@@ -64,12 +64,19 @@ function main() {
 
   console.log("5) Checkout UI uses server prop; sign-in CTA when disabled");
   const page = read("app/checkout/page.tsx");
-  assert.match(page, /await isGuestVesimCheckoutEnabled/);
+  assert.match(page, /isGuestVesimCheckoutEnabled\(\)/);
+  assert.match(page, /getSimpaisaWalletOperatorConfig/);
+  assert.match(page, /enabledSimpaisaOperatorIds/);
+  assert.match(page, /Promise\.all/);
   assert.match(page, /CheckoutClient/);
   assert.doesNotMatch(page, /NEXT_PUBLIC_ENABLE_GUEST/);
 
   const client = read("app/checkout/CheckoutClient.tsx");
   assert.match(client, /guestCheckoutEnabled/);
+  assert.match(client, /enabledSimpaisaOperatorIds/);
+  assert.match(client, /SimpaisaWalletFields/);
+  assert.match(client, /filterSimpaisaMobileWalletMethods/);
+  assert.match(client, /mobile_wallet/);
   assert.match(client, /Sign in to checkout|sign in or create an account/i);
   assert.match(client, /href="\/signin/);
   assert.match(client, /href="\/signup/);

@@ -104,6 +104,8 @@ function main() {
   assert.match(guest, /\/api\/checkout\/manual-payment-config/);
   assert.match(guest, /ManualPaymentDetailsBox/);
   assert.match(guest, /\/api\/checkout\/manual-payment/);
+  assert.match(guest, /enabledSimpaisaOperatorIds/);
+  assert.match(guest, /SimpaisaWalletFields/);
   assert.doesNotMatch(guest, /\/api\/admin\/manual-payment-settings/);
 
   const copy = read("app/components/account/ManualPaymentCopyField.tsx");

@@ -1339,6 +1339,8 @@ export default function WalletPurchaseConfirmForm({
                     <SimpaisaWalletFields
                       usdCents={preview.gatewayAmountCents}
                       disabled={busy}
+                      // Server review page always passes enabledOperatorIds (may be []).
+                      // Do not coerce undefined→[] here — that would skip the soft default.
                       enabledOperatorIds={enabledSimpaisaOperatorIds}
                       onValidityChange={setSimpaisaFieldsReady}
                       operatorError={

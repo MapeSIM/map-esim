@@ -174,6 +174,8 @@ function main() {
   assert.match(confirm, /\/api\/checkout\/manual-payment-config/);
   assert.match(guest, /\/api\/checkout\/manual-payment-config/);
   assert.match(guest, /ManualPaymentDetailsBox/);
+  assert.match(guest, /SimpaisaWalletFields/);
+  assert.match(guest, /enabledSimpaisaOperatorIds/);
   const copyField = read("app/components/account/ManualPaymentCopyField.tsx");
   assert.match(copyField, /navigator\.clipboard\.writeText/);
   assert.match(copyField, /Copied!/);
@@ -195,13 +197,16 @@ function main() {
   assert.match(guest, /lg:grid-cols-\[minmax\(0,1\.2fr\)_minmax\(18rem,0\.8fr\)\]/);
   assert.match(guest, /CheckoutTrustPanel/);
   assert.match(guest, /\/api\/vesim\/offer/);
-  assert.match(guest, /Pay with Safepay|Submit payment|Purchase eSIM/);
+  assert.match(
+    guest,
+    /Pay with Safepay|Submit payment|Purchase eSIM|Continue to sign in/
+  );
   assert.match(guest, /customerEmail/);
   assert.match(guest, /guestCheckoutEnabled/);
   // Sprint B0: guest Pay CTA before trust (parity with logged-in).
   assert.match(
     guest,
-    /(?:Pay with Safepay|Submit payment|Purchase eSIM)[\s\S]*?CheckoutTrustPanel/
+    /(?:Pay with Safepay|Submit payment|Purchase eSIM|Continue to sign in)[\s\S]*?CheckoutTrustPanel/
   );
   // Manual Payment: sole in-form Submit; hide aside/sticky duplicates.
   assert.match(confirm, /stickyBarVisible = !awaitingGatewayPayment && !manualSelected/);

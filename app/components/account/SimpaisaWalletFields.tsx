@@ -32,7 +32,9 @@ type Props = {
   msisdnError?: string;
   /**
    * Admin-enabled operator ids from the server.
-   * Defaults to soft JazzCash-only when omitted (safe maintenance fallback).
+   * - `undefined` / omitted → soft JazzCash-only fallback (legacy callers).
+   * - `[]` → none available (admin disabled both).
+   * - non-empty → exactly those operators (never overwrite with soft default).
    */
   enabledOperatorIds?: readonly string[];
   /** UI-only: true when operator + MSISDN pass the same checks as server parse. */
@@ -57,13 +59,13 @@ export default function SimpaisaWalletFields({
   const operatorGroupId = useId();
   const msisdnId = useId();
   const quote = quoteSimpaisaPkrChargeFromUsdCents(usdCents);
-  const methods = useMemo(
-    () =>
-      filterSimpaisaMobileWalletMethods(
-        enabledOperatorIds ?? defaultEnabledOperatorIds()
-      ),
-    [enabledOperatorIds]
-  );
+  const methods = useMemo(() => {
+    // Explicit empty array must stay empty (both admin-disabled).
+    if (Array.isArray(enabledOperatorIds)) {
+      return filterSimpaisaMobileWalletMethods(enabledOperatorIds);
+    }
+    return filterSimpaisaMobileWalletMethods(defaultEnabledOperatorIds());
+  }, [enabledOperatorIds]);
   const soleOperatorId = methods.length === 1 ? methods[0]!.id : "";
   const [operatorId, setOperatorId] = useState(soleOperatorId);
   const [msisdn, setMsisdn] = useState("");
