@@ -59,6 +59,69 @@ export function isLocalDevHost(host: string | null | undefined): boolean {
   );
 }
 
+/** True when NODE_ENV is exactly production (PM2 / VPS). */
+export function isProductionNodeEnv(
+  env: { NODE_ENV?: string | undefined } | NodeJS.ProcessEnv = typeof process !==
+  "undefined"
+    ? process.env
+    : {}
+): boolean {
+  return (env.NODE_ENV ?? "").trim() === "production";
+}
+
+/**
+ * Loopback / PM2 internal bind host (localhost, 127.0.0.1, ::1), with or without
+ * ports like :3001 / :3002 / :3003.
+ */
+export function isLoopbackOrInternalBindHost(
+  host: string | null | undefined
+): boolean {
+  return isLocalDevHost(host);
+}
+
+/**
+ * Resolve a configured public origin from env (APP_BASE_URL, etc.).
+ * Production never returns loopback/bind origins; public hosts prefer HTTPS.
+ */
+export function resolveConfiguredPublicOrigin(
+  raw: string | null | undefined,
+  fallbackOrigin: string,
+  env: { NODE_ENV?: string | undefined } | NodeJS.ProcessEnv = typeof process !==
+  "undefined"
+    ? process.env
+    : {}
+): string {
+  const fallback = (fallbackOrigin || RETAIL_SITE_ORIGIN).replace(/\/$/, "");
+  const value = (raw ?? "").trim();
+  if (!value) return fallback;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return fallback;
+    }
+    if (
+      isProductionNodeEnv(env) &&
+      isLoopbackOrInternalBindHost(parsed.hostname)
+    ) {
+      return fallback;
+    }
+    if (isProductionNodeEnv(env) && !isLoopbackOrInternalBindHost(parsed.hostname)) {
+      // Public production site — never emit http:// (Nginx terminates TLS).
+      return `https://${parsed.hostname}`;
+    }
+    return parsed.origin;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Canonical HTTPS origin for an app domain (never loopback). */
+export function canonicalPublicOriginForDomain(domain: AppDomain): string {
+  if (domain === "partner") return PARTNER_SITE_ORIGIN;
+  if (domain === "sandbox") return SANDBOX_SITE_ORIGIN;
+  return RETAIL_SITE_ORIGIN;
+}
+
 /** Normalize host or hostname-like query value → AppDomain | null. */
 export function parseAppDomainToken(
   raw: string | null | undefined
@@ -186,11 +249,20 @@ export function resolveAppDomainFromRequest(request: {
  * Real browser origin for redirects/rewrites.
  * Auth.js `reqWithEnvURL` replaces `nextUrl` with AUTH_URL/NEXTAUTH_URL
  * (often mapesim.com) — never trust that origin for partner/sandbox hosts.
+ * Production never returns localhost / 127.0.0.1 / :300x bind origins.
  */
-export function resolveRequestPublicOrigin(request: {
-  headers: Headers;
-  nextUrl: { protocol?: string; origin?: string };
-}): string {
+export function resolveRequestPublicOrigin(
+  request: {
+    headers: Headers;
+    nextUrl: { protocol?: string; origin?: string };
+  },
+  opts?: { domain?: AppDomain }
+): string {
+  const production = isProductionNodeEnv();
+  const domain =
+    opts?.domain ??
+    parseAppDomainToken(request.headers.get(MAP_DOMAIN_HEADER)) ??
+    "retail";
   const host = (
     request.headers.get("x-forwarded-host") ||
     request.headers.get("host") ||
@@ -198,19 +270,36 @@ export function resolveRequestPublicOrigin(request: {
   )
     .split(",")[0]
     .trim();
-  if (!host) {
-    return request.nextUrl.origin || RETAIL_SITE_ORIGIN;
+
+  if (!host || (production && isLoopbackOrInternalBindHost(host))) {
+    if (production) {
+      return canonicalPublicOriginForDomain(domain);
+    }
+    const fallback = request.nextUrl.origin || RETAIL_SITE_ORIGIN;
+    try {
+      const parsed = new URL(fallback);
+      if (isLoopbackOrInternalBindHost(parsed.hostname)) {
+        return fallback; // local DX — allow
+      }
+      return parsed.origin;
+    } catch {
+      return RETAIL_SITE_ORIGIN;
+    }
   }
+
   const xfProto = (request.headers.get("x-forwarded-proto") || "")
     .split(",")[0]
     .trim()
     .toLowerCase();
+  // Production public hosts: always https (TLS at Nginx). Local DX may use http.
   const proto =
-    xfProto === "http" || xfProto === "https"
-      ? xfProto
-      : isLocalDevHost(host)
-        ? "http"
-        : "https";
+    production && !isLoopbackOrInternalBindHost(host)
+      ? "https"
+      : xfProto === "http" || xfProto === "https"
+        ? xfProto
+        : isLocalDevHost(host)
+          ? "http"
+          : "https";
   return `${proto}://${host}`;
 }
 
@@ -221,9 +310,10 @@ export function publicUrlForRequest(
     nextUrl: { protocol?: string; origin?: string; pathname: string; search: string };
   },
   pathname: string,
-  search?: string
+  search?: string,
+  opts?: { domain?: AppDomain }
 ): URL {
-  const origin = resolveRequestPublicOrigin(request);
+  const origin = resolveRequestPublicOrigin(request, opts);
   const path = pathname.startsWith("/") ? pathname : `/${pathname}`;
   const qs =
     search === undefined
@@ -249,15 +339,17 @@ export function publicOriginForDomain(
 ): string {
   const host = (opts?.requestHost ?? "").split(",")[0]?.trim() ?? "";
   if (isLocalDevHost(host)) {
+    // Production must never emit loopback origins even if Host is the PM2 bind.
+    if (isProductionNodeEnv()) {
+      return canonicalPublicOriginForDomain(domain);
+    }
     const proto =
       (opts?.proto ?? "http").split(",")[0]?.trim().toLowerCase() === "https"
         ? "https"
         : "http";
     return `${proto}://${host}`;
   }
-  if (domain === "partner") return PARTNER_SITE_ORIGIN;
-  if (domain === "sandbox") return SANDBOX_SITE_ORIGIN;
-  return RETAIL_SITE_ORIGIN;
+  return canonicalPublicOriginForDomain(domain);
 }
 
 /**

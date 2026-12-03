@@ -91,7 +91,8 @@ export default auth((req) => {
     const dest = publicUrlForRequest(
       req,
       `/sandbox/admin${pathname === "/admin" ? "" : pathname.slice("/admin".length)}`,
-      req.nextUrl.search || undefined
+      req.nextUrl.search || undefined,
+      { domain }
     );
     return attachDomainCookie(
       NextResponse.redirect(dest),
@@ -117,7 +118,8 @@ export default auth((req) => {
       const dest = publicUrlForRequest(
         req,
         pathname,
-        req.nextUrl.search || undefined
+        req.nextUrl.search || undefined,
+        { domain: "partner" }
       );
       dest.searchParams.set(MAP_DOMAIN_QUERY, "partneresim.com");
       const res = NextResponse.redirect(dest);
@@ -133,7 +135,7 @@ export default auth((req) => {
   // partneresim.com: keep auth on clean `/` login (not /signin URL).
   // Strip Auth.js callbackUrl so we never bounce to mapesim.com/?callbackUrl=…
   if (domain === "partner" && (pathname === "/signin" || pathname === "/login")) {
-    const dest = publicUrlForRequest(req, "/");
+    const dest = publicUrlForRequest(req, "/", undefined, { domain });
     const res = NextResponse.redirect(dest);
     return attachDomainCookie(res, domain, persistDomainCookie);
   }
@@ -142,7 +144,12 @@ export default auth((req) => {
   // IMPORTANT: build rewrite on the real public origin — Auth.js may have
   // replaced nextUrl with AUTH_URL (mapesim.com), which would leak retail chrome.
   if (domain === "partner" && pathname === "/") {
-    const url = publicUrlForRequest(req, "/partner", req.nextUrl.search || undefined);
+    const url = publicUrlForRequest(
+      req,
+      "/partner",
+      req.nextUrl.search || undefined,
+      { domain }
+    );
     const res = NextResponse.rewrite(url, {
       request: { headers: requestHeaders },
     });
@@ -151,7 +158,12 @@ export default auth((req) => {
 
   // mapesim.store: internal rewrite `/` → `/sandbox` (URL bar stays `/`).
   if (domain === "sandbox" && pathname === "/") {
-    const url = publicUrlForRequest(req, "/sandbox", req.nextUrl.search || undefined);
+    const url = publicUrlForRequest(
+      req,
+      "/sandbox",
+      req.nextUrl.search || undefined,
+      { domain }
+    );
     const res = NextResponse.rewrite(url, {
       request: { headers: requestHeaders },
     });
@@ -165,7 +177,7 @@ export default auth((req) => {
       pathname === "/login" ||
       pathname === "/signup"
     ) {
-      const dest = publicUrlForRequest(req, "/sandbox");
+      const dest = publicUrlForRequest(req, "/sandbox", undefined, { domain });
       return attachDomainCookie(
         NextResponse.redirect(dest),
         domain,
@@ -181,7 +193,8 @@ export default auth((req) => {
         mappedPath || "/sandbox",
         mappedQuery
           ? `?${mappedQuery}`
-          : req.nextUrl.search || undefined
+          : req.nextUrl.search || undefined,
+        { domain }
       );
       if (mappedQuery && req.nextUrl.search) {
         const existing = new URLSearchParams(req.nextUrl.search);
@@ -201,7 +214,8 @@ export default auth((req) => {
       const dest = publicUrlForRequest(
         req,
         `/sandbox/catalog${rest}`,
-        req.nextUrl.search || undefined
+        req.nextUrl.search || undefined,
+        { domain }
       );
       return attachDomainCookie(
         NextResponse.redirect(dest),
@@ -216,9 +230,10 @@ export default auth((req) => {
           ? publicUrlForRequest(
               req,
               "/sandbox/catalog",
-              req.nextUrl.search || undefined
+              req.nextUrl.search || undefined,
+              { domain }
             )
-          : publicUrlForRequest(req, "/sandbox");
+          : publicUrlForRequest(req, "/sandbox", undefined, { domain });
       return attachDomainCookie(
         NextResponse.redirect(dest),
         domain,

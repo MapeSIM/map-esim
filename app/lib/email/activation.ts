@@ -3,6 +3,11 @@
  * Never log activation URLs, LPA values, or activation codes.
  */
 
+import {
+  RETAIL_SITE_ORIGIN,
+  resolveConfiguredPublicOrigin,
+} from "@/app/lib/domain/appDomain";
+
 const MAX_URL_LEN = 2048;
 
 const APPLE_ESIM_HOSTS = new Set([
@@ -219,22 +224,14 @@ export function extractOfficialActivationLinks(
 }
 
 /** Public site base URL for email deep-links to installation guides. */
-export function getPublicAppBaseUrl(): string {
-  const raw = (
-    process.env.APP_BASE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://mapesim.com"
-  ).trim();
-
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return "https://mapesim.com";
-    }
-    return parsed.origin;
-  } catch {
-    return "https://mapesim.com";
-  }
+export function getPublicAppBaseUrl(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return resolveConfiguredPublicOrigin(
+    env.APP_BASE_URL || env.NEXT_PUBLIC_APP_URL,
+    RETAIL_SITE_ORIGIN,
+    env
+  );
 }
 
 export function getAndroidInstallGuideUrl(): string {

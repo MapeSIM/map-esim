@@ -3,6 +3,11 @@
  * Isolated from retail mapesim.com channels.ts — never mutate retail channels.
  */
 
+import {
+  isLoopbackOrInternalBindHost,
+  isProductionNodeEnv,
+} from "@/app/lib/domain/appDomain";
+
 export const PARTNER_EMAIL_CHANNEL_IDS = [
   "noreply",
   "security",
@@ -103,14 +108,17 @@ export function resolvePartnerSiteOrigin(
       if (u.protocol === "http:" || u.protocol === "https:") {
         // Production must never emit localhost/loopback partner links in email
         // (PM2 may listen on :3003 behind Nginx; do not treat that as the public site).
-        const host = u.hostname.toLowerCase();
-        const isLoopback =
-          host === "localhost" ||
-          host === "127.0.0.1" ||
-          host === "[::1]" ||
-          host === "::1";
-        if (env.NODE_ENV === "production" && isLoopback) {
+        if (
+          isProductionNodeEnv(env) &&
+          isLoopbackOrInternalBindHost(u.hostname)
+        ) {
           return PARTNER_DEFAULT_SITE_ORIGIN;
+        }
+        if (
+          isProductionNodeEnv(env) &&
+          !isLoopbackOrInternalBindHost(u.hostname)
+        ) {
+          return `https://${u.hostname}`;
         }
         return u.origin;
       }

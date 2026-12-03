@@ -28,6 +28,10 @@ import type {
   WebhookVerificationInput,
   WebhookVerificationResult,
 } from "@/app/lib/payments/types";
+import {
+  RETAIL_SITE_ORIGIN,
+  resolveConfiguredPublicOrigin,
+} from "@/app/lib/domain/appDomain";
 
 const PUBLIC_UNAVAILABLE =
   "Payment gateway is not available yet. Please try again after payment provider setup is complete.";
@@ -35,14 +39,16 @@ const PUBLIC_MISCONFIGURED =
   "Payment gateway configuration is incomplete. Please try again later.";
 
 function absoluteAppUrl(relativePath: string): string {
-  const base = (
+  const raw =
     process.env.APP_BASE_URL ||
     process.env.AUTH_URL ||
     process.env.NEXTAUTH_URL ||
-    ""
-  )
-    .trim()
-    .replace(/\/$/, "");
+    "";
+  // Production rejects localhost:300x binds and forces https://mapesim.com fallback.
+  const base = resolveConfiguredPublicOrigin(
+    raw,
+    RETAIL_SITE_ORIGIN
+  ).replace(/\/$/, "");
   if (!base.startsWith("https://") && !base.startsWith("http://")) {
     throw new SafepayHttpError(
       "INVALID_REQUEST",

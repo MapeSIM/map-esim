@@ -1,5 +1,9 @@
 import { createHmac, timingSafeEqual, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  RETAIL_SITE_ORIGIN,
+  resolveConfiguredPublicOrigin,
+} from "@/app/lib/domain/appDomain";
 
 /** Access tokens authorize install/order views for ~30 days. */
 export const ORDER_ACCESS_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -200,23 +204,14 @@ export function buildAuthorizedOrderPath(
   return `${path}?${params.toString()}`;
 }
 
-function resolveAppOrigin(): string {
-  const base = (
-    process.env.APP_BASE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://mapesim.com"
-  ).trim();
-
-  let origin = "https://mapesim.com";
-  try {
-    const parsed = new URL(base);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      origin = parsed.origin;
-    }
-  } catch {
-    // keep default
-  }
-  return origin;
+function resolveAppOrigin(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return resolveConfiguredPublicOrigin(
+    env.APP_BASE_URL || env.NEXT_PUBLIC_APP_URL,
+    RETAIL_SITE_ORIGIN,
+    env
+  );
 }
 
 /**
