@@ -154,6 +154,11 @@ async function main() {
   assert.match(exchangeRoute, /export async function GET/);
   assert.match(exchangeRoute, /exchangePartnerInviteToken/);
   assert.match(exchangeRoute, /["']\/partner\/setup-password["']/);
+  assert.match(exchangeRoute, /resolvePartnerSiteOrigin\(\)/);
+  assert.doesNotMatch(
+    exchangeRoute,
+    /new URL\(\s*["']\/partner\/setup-password["']\s*,\s*url\.origin\s*\)/
+  );
   assert.match(exchangeRoute, /NextResponse\.redirect\(cleanSetup\)/);
   assert.doesNotMatch(exchangeRoute, /console\.(?:log|info|warn|error)/);
   console.log("PASS exchange_route_handler_cookie_capable");
