@@ -1,5 +1,11 @@
+import {
+  RevenueAccountantNotesPanel,
+  RevenueExpensesPanel,
+} from "@/app/components/admin/RevenueAccountingPanels";
 import { getAdminBusinessInsights } from "@/app/lib/admin/businessInsights";
+import { listRevenueAccounting } from "@/app/lib/admin/revenueAccounting";
 import { getAdminRevenueOverview } from "@/app/lib/admin/revenueOverview";
+import { getAdminProfitOverview } from "@/app/lib/admin/revenueProfitOverview";
 
 export const dynamic = "force-dynamic";
 
@@ -116,18 +122,31 @@ function RevenueUnavailable() {
 
 export default async function AdminRevenuePage() {
   let revenue: Awaited<ReturnType<typeof getAdminRevenueOverview>>;
+  let profit: Awaited<ReturnType<typeof getAdminProfitOverview>> | null = null;
+  let accounting: Awaited<ReturnType<typeof listRevenueAccounting>> | null =
+    null;
   let insights: Awaited<ReturnType<typeof getAdminBusinessInsights>> | null =
     null;
   try {
     const now = new Date();
-    const [rev, ins] = await Promise.all([
+    const [rev, prof, acct, ins] = await Promise.all([
       getAdminRevenueOverview(now),
+      getAdminProfitOverview(now).then(
+        (value) => value,
+        () => null
+      ),
+      listRevenueAccounting().then(
+        (value) => value,
+        () => null
+      ),
       getAdminBusinessInsights(now).then(
         (value) => value,
         () => null
       ),
     ]);
     revenue = rev;
+    profit = prof;
+    accounting = acct;
     insights = ins;
   } catch {
     return <RevenueUnavailable />;
@@ -138,8 +157,9 @@ export default async function AdminRevenuePage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Revenue</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--text-muted)]">
-          Read-only customer and partner revenue from completed purchases.
-          Provider cost is excluded. Generated {revenue.generatedAtLabel}.
+          Customer and partner revenue from completed purchases, plus gross /
+          net profit accounting. Catalog revenue cards stay unchanged. Generated{" "}
+          {revenue.generatedAtLabel}.
         </p>
       </header>
 
@@ -186,6 +206,148 @@ export default async function AdminRevenuePage() {
           ))}
         </div>
       </section>
+
+      {profit ? (
+        <section
+          aria-labelledby="admin-profit-breakdown-heading"
+          className="space-y-6 border-t border-[var(--border)] pt-10"
+        >
+          <header>
+            <h2
+              id="admin-profit-breakdown-heading"
+              className="text-lg font-semibold tracking-tight"
+            >
+              Profit breakdown
+            </h2>
+            <p className="mt-1 max-w-3xl text-sm text-[var(--text-muted)]">
+              Customer collected cash = wallet + gateway (after promo/rewards).
+              Gross profit = collected/charge − recorded VeSIM provider cost.
+              Company-funded provider cost is cost-only (not in gross). Guest
+              orders are deferred.
+            </p>
+          </header>
+
+          <div className="space-y-4">
+            {profit.periods.map((period) => (
+              <div
+                key={`profit-${period.key}`}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-4"
+              >
+                <h3 className="text-sm font-semibold text-[var(--heading)]">
+                  {period.label}
+                </h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <StatCard
+                    label="Customer collected"
+                    value={period.customerCollectedLabel}
+                    note="Cash after promo/rewards"
+                  />
+                  <StatCard
+                    label="Customer provider cost"
+                    value={period.customerProviderCostLabel}
+                    note={
+                      period.customerMissingProviderCostCount > 0
+                        ? `${period.customerMissingProviderCostCount} purchase(s) missing recorded provider cost`
+                        : "All completed purchases have cost"
+                    }
+                  />
+                  <StatCard
+                    label="Customer gross profit"
+                    value={period.customerGrossProfitLabel}
+                  />
+                  <StatCard
+                    label="Partner charge"
+                    value={period.partnerChargeLabel}
+                  />
+                  <StatCard
+                    label="Partner provider cost"
+                    value={period.partnerProviderCostLabel}
+                  />
+                  <StatCard
+                    label="Partner gross profit"
+                    value={period.partnerGrossProfitLabel}
+                  />
+                  <StatCard
+                    label="Combined gross profit"
+                    value={period.combinedGrossProfitLabel}
+                    note="Customer + partner gross"
+                  />
+                  <StatCard
+                    label="Company-funded provider cost"
+                    value={period.companyFundedProviderCostLabel}
+                    note="Excluded from revenue and gross profit"
+                  />
+                  <StatCard
+                    label="Expenses"
+                    value={period.expensesLabel}
+                    note="Recorded business expenses"
+                  />
+                  <StatCard
+                    label="Net profit"
+                    value={period.netProfitLabel}
+                    note="Combined gross − expenses"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-labelledby="admin-profit-unavailable-heading"
+          className="border-t border-[var(--border)] pt-10"
+        >
+          <h2
+            id="admin-profit-unavailable-heading"
+            className="text-lg font-semibold tracking-tight"
+          >
+            Profit breakdown
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-muted)]" role="status">
+            Profit figures are temporarily unavailable. Catalog revenue above is
+            still shown.
+          </p>
+        </section>
+      )}
+
+      {accounting ? (
+        <section
+          aria-labelledby="admin-accounting-heading"
+          className="space-y-6 border-t border-[var(--border)] pt-10"
+        >
+          <header>
+            <h2
+              id="admin-accounting-heading"
+              className="text-lg font-semibold tracking-tight"
+            >
+              Expenses &amp; accountant notes
+            </h2>
+            <p className="mt-1 max-w-3xl text-sm text-[var(--text-muted)]">
+              Operating expenses reduce net profit by incurred date. Notes are
+              bookkeeping-only and do not change totals.
+            </p>
+          </header>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <RevenueExpensesPanel expenses={accounting.expenses} />
+            <RevenueAccountantNotesPanel notes={accounting.notes} />
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-labelledby="admin-accounting-unavailable-heading"
+          className="border-t border-[var(--border)] pt-10"
+        >
+          <h2
+            id="admin-accounting-unavailable-heading"
+            className="text-lg font-semibold tracking-tight"
+          >
+            Expenses &amp; accountant notes
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-muted)]" role="status">
+            Accounting forms are temporarily unavailable.
+          </p>
+        </section>
+      )}
 
       <section aria-labelledby="admin-orders-revenue-heading">
         <h2

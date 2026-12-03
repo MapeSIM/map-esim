@@ -468,6 +468,8 @@ model User {
   whatsAppCheckoutOrdersAsCustomer WhatsAppCheckoutOrder[] @relation("WhatsAppCheckoutCustomer")
   whatsAppCheckoutOrdersFulfilled  WhatsAppCheckoutOrder[] @relation("WhatsAppCheckoutFulfilledBy")
   whatsAppCheckoutOrdersCancelled  WhatsAppCheckoutOrder[] @relation("WhatsAppCheckoutCancelledBy")
+  businessExpensesCreated          BusinessExpense[]        @relation("BusinessExpenseCreatedByAdmin")
+  accountantNotesCreated           AccountantNote[]         @relation("AccountantNoteCreatedByAdmin")
 
   @@index([deletedAt])
   @@index([blockedAt])
@@ -2058,6 +2060,52 @@ model SafepayConfig {
   updatedByAdminId String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+}
+
+/// Admin-recorded operating expense for revenue / net-profit accounting (USD cents).
+enum BusinessExpenseCategory {
+  VPS_HOSTING
+  MARKETING
+  DOMAIN
+  PAYMENT_GATEWAY
+  OTHER
+}
+
+model BusinessExpense {
+  id              String                  @id @default(cuid())
+  title           String
+  category        BusinessExpenseCategory
+  /// Integer USD cents only — never floating-point storage.
+  amountCents     Int
+  currency        String                  @default("USD")
+  /// Calendar date the expense was incurred (UTC midnight).
+  incurredOn      DateTime
+  notes           String?
+  createdByUserId String
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  createdBy       User                    @relation("BusinessExpenseCreatedByAdmin", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([incurredOn])
+  @@index([category])
+  @@index([createdAt])
+  @@index([createdByUserId])
+}
+
+/// Admin / accountant bookkeeping note (not a financial ledger entry).
+model AccountantNote {
+  id              String   @id @default(cuid())
+  /// Bookkeeping date for the note (UTC midnight).
+  noteDate        DateTime
+  body            String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdBy       User     @relation("AccountantNoteCreatedByAdmin", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([noteDate])
+  @@index([createdAt])
+  @@index([createdByUserId])
 }
 
 /// Singleton admin config for public guest checkout (/checkout).
