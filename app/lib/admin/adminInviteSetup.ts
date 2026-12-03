@@ -40,6 +40,8 @@ function mintRawToken(): string {
 export function buildAdminInviteSetupUrl(rawToken: string): string {
   // Admin invites always target the retail admin host (mapesim.com), never
   // partneresim.com / mapesim.store — those hosts redirect /admin to retail.
+  // Never use localhost:3003 from APP_BASE_URL/AUTH_URL when NODE_ENV=production
+  // (PM2 bind behind Nginx is not the public email origin).
   const envBase =
     process.env.APP_BASE_URL?.trim() ||
     process.env.AUTH_URL?.trim() ||
@@ -49,7 +51,9 @@ export function buildAdminInviteSetupUrl(rawToken: string): string {
     try {
       const u = new URL(envBase);
       if (isLocalDevHost(u.hostname)) {
-        origin = u.origin;
+        if (process.env.NODE_ENV !== "production") {
+          origin = u.origin;
+        }
       } else if (
         u.hostname === "mapesim.com" ||
         u.hostname === "www.mapesim.com"

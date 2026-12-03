@@ -49,6 +49,9 @@ async function main() {
 
   const service = read("app/lib/admin/adminUsers.ts");
   const setup = read("app/lib/admin/adminInviteSetup.ts");
+  // Production must not email localhost admin setup links from APP_BASE_URL/AUTH_URL.
+  assert.match(setup, /isLocalDevHost\(u\.hostname\)/);
+  assert.match(setup, /NODE_ENV\s*!==\s*["']production["']/);
   const shared = read("app/lib/admin/adminInviteSetupShared.ts");
   const actions = read("app/lib/admin/adminInviteSetupActions.ts");
   const panel = read("app/components/admin/AdminUsersPanel.tsx");

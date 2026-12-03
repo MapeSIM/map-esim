@@ -91,14 +91,27 @@ export function formatPartnerChannelFrom(channel: PartnerEmailChannel): string {
 }
 
 /** Public partner portal origin for CTAs / invite links. */
-export function resolvePartnerSiteOrigin(): string {
+export function resolvePartnerSiteOrigin(
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const fromEnv =
-    (process.env.PARTNER_SITE_URL ?? "").trim() ||
-    (process.env.PARTNER_SITE_ORIGIN ?? "").trim();
+    (env.PARTNER_SITE_URL ?? "").trim() ||
+    (env.PARTNER_SITE_ORIGIN ?? "").trim();
   if (fromEnv) {
     try {
       const u = new URL(fromEnv);
       if (u.protocol === "http:" || u.protocol === "https:") {
+        // Production must never emit localhost/loopback partner links in email
+        // (PM2 may listen on :3003 behind Nginx; do not treat that as the public site).
+        const host = u.hostname.toLowerCase();
+        const isLoopback =
+          host === "localhost" ||
+          host === "127.0.0.1" ||
+          host === "[::1]" ||
+          host === "::1";
+        if (env.NODE_ENV === "production" && isLoopback) {
+          return PARTNER_DEFAULT_SITE_ORIGIN;
+        }
         return u.origin;
       }
     } catch {

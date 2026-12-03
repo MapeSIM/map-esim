@@ -103,8 +103,8 @@ async function main() {
   console.log("PASS partner_invite_email_copy");
 
   const send = read("app/lib/email/sendPartnerInviteEmail.ts");
-  assert.match(send, /channel:\s*["']security["']/);
-  assert.match(send, /sendChannelMail/);
+  assert.match(send, /channel:\s*["']partners["']/);
+  assert.match(send, /sendPartnerChannelMail/);
   assert.doesNotMatch(send, /console\.log\([^\)]*setupUrl/);
   console.log("PASS partner_invite_email_channel");
 
@@ -112,7 +112,41 @@ async function main() {
     invite,
     /new URL\(["']\/partner\/setup-password\/exchange["']/
   );
+  // Invite links must use PARTNER_SITE_URL — never APP_BASE_URL/AUTH_URL localhost:3003.
+  assert.match(invite, /resolvePartnerSiteOrigin\(\)/);
+  assert.doesNotMatch(invite, /process\.env\.APP_BASE_URL/);
+  assert.doesNotMatch(invite, /process\.env\.AUTH_URL/);
+  assert.doesNotMatch(invite, /isLocalDevHost/);
   console.log("PASS invite_url_targets_exchange_route");
+
+  const { resolvePartnerSiteOrigin } = await import(
+    "../app/lib/email/partnerChannels"
+  );
+  assert.equal(
+    resolvePartnerSiteOrigin({
+      NODE_ENV: "production",
+      PARTNER_SITE_URL: "https://partneresim.com",
+      APP_BASE_URL: "http://localhost:3003",
+      AUTH_URL: "http://localhost:3003",
+    } as NodeJS.ProcessEnv),
+    "https://partneresim.com"
+  );
+  assert.equal(
+    resolvePartnerSiteOrigin({
+      NODE_ENV: "production",
+      PARTNER_SITE_URL: "http://localhost:3003",
+    } as NodeJS.ProcessEnv),
+    "https://partneresim.com",
+    "production must ignore loopback PARTNER_SITE_URL"
+  );
+  assert.equal(
+    resolvePartnerSiteOrigin({
+      NODE_ENV: "development",
+      PARTNER_SITE_URL: "http://localhost:3003",
+    } as NodeJS.ProcessEnv),
+    "http://localhost:3003"
+  );
+  console.log("PASS partner_site_origin_ignores_localhost_in_production");
 
   const exchangeRoute = read(
     "app/partner/setup-password/exchange/route.ts"

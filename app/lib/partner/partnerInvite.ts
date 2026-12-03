@@ -2,10 +2,6 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { Role } from "@prisma/client";
 import { prisma } from "@/app/lib/db";
-import {
-  PARTNER_SITE_ORIGIN,
-  isLocalDevHost,
-} from "@/app/lib/domain/appDomain";
 import { resolvePartnerSiteOrigin } from "@/app/lib/email/partnerChannels";
 
 /** Email invite link lifetime (unused until exchanged). 30 days. */
@@ -38,25 +34,13 @@ function mintRawToken(): string {
 }
 
 export function buildPartnerInviteSetupUrl(rawToken: string): string {
-  // Always target partneresim.com (or local host for DX) — never retail APP_BASE_URL.
-  let origin = resolvePartnerSiteOrigin() || PARTNER_SITE_ORIGIN;
-  const envBase =
-    process.env.APP_BASE_URL?.trim() || process.env.AUTH_URL?.trim() || "";
-  if (envBase) {
-    try {
-      const u = new URL(envBase);
-      if (isLocalDevHost(u.hostname)) {
-        origin = u.origin;
-      }
-    } catch {
-      /* keep partner origin */
-    }
-  }
+  // Always PARTNER_SITE_URL / PARTNER_SITE_ORIGIN (default https://partneresim.com).
+  // Never APP_BASE_URL / AUTH_URL — on the VPS those may be retail mapesim.com or
+  // http://localhost:3003 (PM2 bind behind Nginx) and must not appear in emails.
+  // Local DX: set PARTNER_SITE_URL=http://localhost:<port> in .env.local.
+  const origin = resolvePartnerSiteOrigin().replace(/\/$/, "");
   // Route Handler — cookie writes are illegal in Server Components.
-  const url = new URL(
-    "/partner/setup-password/exchange",
-    origin.replace(/\/$/, "")
-  );
+  const url = new URL("/partner/setup-password/exchange", origin);
   url.searchParams.set("token", rawToken);
   return url.toString();
 }
