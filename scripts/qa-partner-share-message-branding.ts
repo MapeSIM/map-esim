@@ -8,12 +8,15 @@ import { join } from "node:path";
 import { BRAND_NAME } from "../app/lib/brand";
 import {
   buildAbsoluteShareUrl,
+  buildPartnerShareCleanPlanLabel,
   buildPartnerShareClipboardText,
   buildPartnerShareIntroLine,
+  buildPartnerSharePackageLabel,
   buildPartnerWebSharePayload,
   buildPartnerWhatsAppShareHref,
   countShareUrlOccurrences,
   resolvePartnerShareDisplayName,
+  stripLeadingDestinationFromPlanName,
 } from "../app/lib/partner/partnerShareCopy";
 
 const root = join(__dirname, "..");
@@ -28,16 +31,42 @@ function main() {
   assert.equal(resolvePartnerShareDisplayName("Rana Travel"), "Rana Travel");
   assert.equal(resolvePartnerShareDisplayName("<ABC Tours>"), "ABC Tours");
 
+  assert.equal(
+    stripLeadingDestinationFromPlanName("Pakistan 100MB 7Days", "Pakistan"),
+    "100MB 7Days"
+  );
+  assert.equal(
+    buildPartnerShareCleanPlanLabel({
+      destination: "Pakistan",
+      planName: "Pakistan 100MB 7Days",
+      dataAllowance: "102 MB",
+      validity: "7 Days",
+    }),
+    "100MB (7 Days)"
+  );
+  assert.equal(
+    buildPartnerSharePackageLabel({
+      destination: "Pakistan",
+      planName: "Pakistan 100MB 7Days",
+      dataAllowance: "102 MB",
+      validity: "7 Days",
+    }),
+    "Pakistan — 100MB (7 Days)"
+  );
+  console.log("PASS partner_share_plan_label_dedupe");
+
   const shareUrl = buildAbsoluteShareUrl(
     "/share/abcdefghijklmnopqrstuvwxyz0123456789ABCDE",
-    "https://mapesim.com"
+    "https://partneresim.com"
   );
+  assert.match(shareUrl, /^https:\/\/partneresim\.com\/share\//);
+  assert.doesNotMatch(shareUrl, /mapesim\.com/);
 
   const branded = {
     shareUrl,
     partnerDisplayName: "Rana Travel",
     destination: "Pakistan",
-    planName: "100MB 7Days",
+    planName: "Pakistan 100MB 7Days",
     dataAllowance: "102 MB",
     validity: "7 Days",
   };
@@ -45,15 +74,17 @@ function main() {
   const intro = buildPartnerShareIntroLine(branded);
   assert.equal(
     intro,
-    "Here are the eSIM QR details from Rana Travel for Pakistan 100MB 7Days (102 MB, 7 Days):"
+    "Your eSIM is Ready\n\nDestination: Pakistan\nPlan: 100MB (7 Days)\nIssued by: Rana Travel"
   );
-  assert.match(intro, /Pakistan/);
-  assert.match(intro, /102 MB/);
-  assert.match(intro, /7 Days/);
-  assert.match(intro, /Rana Travel/);
+  assert.doesNotMatch(intro, /Pakistan Pakistan/);
+  assert.doesNotMatch(intro, /102 MB/);
+  assert.match(intro, /Issued by: Rana Travel/);
 
   const clipboard = buildPartnerShareClipboardText(branded);
-  assert.equal(clipboard, `${intro}\n${shareUrl}`);
+  assert.equal(
+    clipboard,
+    `${intro}\n\nView your QR code and installation steps:\n${shareUrl}`
+  );
   assert.equal(countShareUrlOccurrences(clipboard, shareUrl), 1);
 
   const waHref = buildPartnerWhatsAppShareHref(branded);
@@ -64,7 +95,7 @@ function main() {
   );
 
   const web = buildPartnerWebSharePayload(branded);
-  assert.equal(web.title, "Your eSIM from Rana Travel");
+  assert.equal(web.title, "Your eSIM is Ready");
   assert.equal(web.text, intro);
   assert.equal(web.url, shareUrl);
   assert.equal(web.text.includes(shareUrl), false);
@@ -77,7 +108,7 @@ function main() {
   });
   assert.equal(
     mapFallback,
-    `Here are the eSIM QR details from ${BRAND_NAME} for Japan (1 GB, 30 Days):\n${shareUrl}`
+    `Your eSIM is Ready\n\nDestination: Japan\nPlan: 1GB (30 Days)\nIssued by: ${BRAND_NAME}\n\nView your QR code and installation steps:\n${shareUrl}`
   );
   console.log("PASS partner_share_message_branding_payloads");
 
@@ -91,8 +122,11 @@ function main() {
 
   assert.match(copySrc, /partnerDisplayName/);
   assert.match(copySrc, /buildPartnerShareClipboardText/);
+  assert.match(copySrc, /Issued by:/);
   assert.match(controls, /buildPartnerShareClipboardText/);
   assert.match(controls, /partnerDisplayName/);
+  assert.match(controls, /resolvePartnerSiteOrigin/);
+  assert.doesNotMatch(controls, /window\.location\.origin/);
   assert.match(install, /partnerDisplayName/);
   assert.match(card, /partnerDisplayName/);
   assert.match(detail, /getPartnerShareBranding/);

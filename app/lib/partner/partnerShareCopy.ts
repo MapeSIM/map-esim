@@ -22,6 +22,10 @@ export type PartnerShareCopyInput = PartnerSharePackageFields & {
 const OMITTED_FIELD =
   /^(not available|n\/a|null|undefined|none|—|-|\.)$/i;
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function sanitizeShareField(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim().replace(/\s+/g, " ");
@@ -52,18 +56,89 @@ export function resolvePartnerShareDisplayName(
   return displayShareCompanyName(value) || BRAND_NAME;
 }
 
+function normalizeDaysLabel(raw: string): string {
+  const m = raw.trim().match(/^(\d+)\s*days?$/i);
+  if (m) return `${m[1]} Days`;
+  return raw.trim().replace(/\s+/g, " ");
+}
+
+function compactDataLabel(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/(\d+(?:\.\d+)?)\s*(MB|GB|TB)\b/i, "$1$2");
+}
+
+/** Strip a leading destination/country token from a plan name ("Pakistan 100MB…" → "100MB…"). */
+export function stripLeadingDestinationFromPlanName(
+  planName: string,
+  destination: string | null | undefined
+): string {
+  const plan = planName.trim().replace(/\s+/g, " ");
+  const dest = (destination ?? "").trim();
+  if (!dest || !plan) return plan;
+  const re = new RegExp(`^${escapeRegExp(dest)}(?:\\s+|\\s*[—-]\\s*)`, "i");
+  const stripped = plan.replace(re, "").trim();
+  return stripped || plan;
+}
+
+/**
+ * Clean plan label for share messages: "100MB (7 Days)".
+ * Drops repeated country prefixes and redundant size/days parentheses.
+ */
+export function buildPartnerShareCleanPlanLabel(
+  input: PartnerSharePackageFields
+): string | null {
+  const destination = sanitizeShareField(input.destination);
+  const rawPlanName = sanitizeShareField(input.planName);
+  const dataAllowance = sanitizeShareField(input.dataAllowance);
+  const validity = sanitizeShareField(input.validity);
+
+  const planName = rawPlanName
+    ? stripLeadingDestinationFromPlanName(rawPlanName, destination)
+    : null;
+
+  let data: string | null = null;
+  let days: string | null = null;
+
+  if (planName) {
+    const structured = planName.match(
+      /^(\d+(?:\.\d+)?\s*(?:MB|GB|TB))\s+(\d+\s*Days?)$/i
+    );
+    if (structured) {
+      data = compactDataLabel(structured[1]);
+      days = normalizeDaysLabel(structured[2]);
+    }
+  }
+
+  if (!data && dataAllowance) {
+    data = compactDataLabel(dataAllowance);
+  }
+  if (!days && validity) {
+    days = normalizeDaysLabel(validity);
+  }
+
+  // Prefer structured data+days; avoid appending redundant "(102 MB, 7 Days)"
+  // when planName already encoded the offer.
+  if (data && days) return `${data} (${days})`;
+  if (planName && !data && !days) return planName;
+  if (data) return data;
+  if (days) return days;
+  return null;
+}
+
+/**
+ * Package label with country: "Pakistan — 100MB (7 Days)".
+ * Never "Pakistan Pakistan 100MB 7Days (102 MB, 7 Days)".
+ */
 export function buildPartnerSharePackageLabel(
   input: PartnerSharePackageFields
 ): string | null {
   const destination = sanitizeShareField(input.destination);
-  const planName = sanitizeShareField(input.planName);
-  const dataAllowance = sanitizeShareField(input.dataAllowance);
-  const validity = sanitizeShareField(input.validity);
-  const title = [destination, planName].filter(Boolean).join(" ");
-  const spec = [dataAllowance, validity].filter(Boolean).join(", ");
-  if (title && spec) return `${title} (${spec})`;
-  if (title) return title;
-  if (spec) return `(${spec})`;
+  const plan = buildPartnerShareCleanPlanLabel(input);
+  if (destination && plan) return `${destination} — ${plan}`;
+  if (destination) return destination;
+  if (plan) return plan;
   return null;
 }
 
@@ -97,8 +172,8 @@ export function countShareUrlOccurrences(haystack: string, shareUrl: string): nu
 }
 
 /**
- * Intro line: partner display name + destination + data + validity.
- * Plan name is optional enrichment when present and safe.
+ * Short intro used by Web Share `text` (URL passed separately).
+ * Keeps destination / plan / white-label brand without repeating country in Plan.
  */
 export function buildPartnerShareIntroLine(
   input: PartnerSharePackageFields & {
@@ -106,30 +181,17 @@ export function buildPartnerShareIntroLine(
   }
 ): string {
   const partner = resolvePartnerShareDisplayName(input.partnerDisplayName);
-  const destination = sanitizeShareField(input.destination);
-  const planName = sanitizeShareField(input.planName);
-  const dataAllowance = sanitizeShareField(input.dataAllowance);
-  const validity = sanitizeShareField(input.validity);
-  const title = [destination, planName].filter(Boolean).join(" ");
-  const spec = [dataAllowance, validity].filter(Boolean).join(", ");
-  if (title && spec) {
-    return `Here are the eSIM QR details from ${partner} for ${title} (${spec}):`;
-  }
-  if (title) {
-    return `Here are the eSIM QR details from ${partner} for ${title}:`;
-  }
-  if (spec) {
-    return `Here are the eSIM QR details from ${partner} (${spec}):`;
-  }
-  return `Here are the eSIM QR details from ${partner}:`;
+  const destination = sanitizeShareField(input.destination) || "your destination";
+  const plan = buildPartnerShareCleanPlanLabel(input) || "eSIM";
+  return `Your eSIM is Ready\n\nDestination: ${destination}\nPlan: ${plan}\nIssued by: ${partner}`;
 }
 
-/** Full share message (intro + activation URL) — Copy + WhatsApp. */
+/** Full share message (structured body + activation URL) — Copy + WhatsApp. */
 export function buildPartnerShareClipboardText(
   input: PartnerShareCopyInput
 ): string {
   const shareUrl = (input.shareUrl ?? "").trim();
-  const text = `${buildPartnerShareIntroLine(input)}\n${shareUrl}`;
+  const text = `${buildPartnerShareIntroLine(input)}\n\nView your QR code and installation steps:\n${shareUrl}`;
   if (countShareUrlOccurrences(text, shareUrl) !== 1) {
     throw new Error("share_payload_url_count");
   }
@@ -157,10 +219,9 @@ export function buildPartnerWebSharePayload(input: PartnerShareCopyInput): {
   url: string;
 } {
   const shareUrl = (input.shareUrl ?? "").trim();
-  const partner = resolvePartnerShareDisplayName(input.partnerDisplayName);
   const text = buildPartnerShareIntroLine(input);
   const payload = {
-    title: `Your eSIM from ${partner}`,
+    title: "Your eSIM is Ready",
     text,
     url: shareUrl,
   };

@@ -6,6 +6,7 @@ import {
   partnerPrimaryCtaClass,
   partnerSecondaryCtaClass,
 } from "@/app/components/partner/partnerPortalUi";
+import { resolvePartnerSiteOrigin } from "@/app/lib/email/partnerChannels";
 import { createOrRegeneratePartnerShareLinkAction } from "@/app/lib/partner/partnerShareLinkActions";
 import {
   assertSafeSharePayload,
@@ -14,6 +15,11 @@ import {
   buildPartnerWebSharePayload,
   buildPartnerWhatsAppShareHref,
 } from "@/app/lib/partner/partnerShareCopy";
+
+function partnerSharePublicOrigin(): string {
+  // Always white-label partner origin — never mapesim.com / window.origin retail leak.
+  return resolvePartnerSiteOrigin();
+}
 
 type Props = {
   orderId: string;
@@ -49,7 +55,7 @@ export default function PartnerEsimShareControls({
   function currentShareUrl(): string | null {
     if (!sharePath) return null;
     try {
-      return buildAbsoluteShareUrl(sharePath, window.location.origin);
+      return buildAbsoluteShareUrl(sharePath, partnerSharePublicOrigin());
     } catch {
       return null;
     }
@@ -89,7 +95,10 @@ export default function PartnerEsimShareControls({
           : "Share link ready. Copy or send it now — it cannot be recovered later."
       );
       try {
-        return buildAbsoluteShareUrl(result.sharePath, window.location.origin);
+        return buildAbsoluteShareUrl(
+          result.sharePath,
+          partnerSharePublicOrigin()
+        );
       } catch {
         setError("Share link is temporarily unavailable.");
         return null;

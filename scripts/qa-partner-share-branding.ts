@@ -276,19 +276,24 @@ async function main() {
   assert.match(validateSrc, /SHARE_HEX_RE/);
   assert.match(validateSrc, /https:/);
   assert.match(copySrc, /wa\.me\/\?text=/);
-  assert.match(copySrc, /Here are the eSIM QR details from/);
+  assert.match(copySrc, /Your eSIM is Ready/);
+  assert.match(copySrc, /Issued by:/);
+  assert.match(copySrc, /Destination:/);
+  assert.match(copySrc, /buildPartnerShareCleanPlanLabel|stripLeadingDestinationFromPlanName/);
   assert.match(copySrc, /resolvePartnerShareDisplayName|partnerDisplayName/);
   assert.match(copySrc, /buildPartnerShareClipboardText/);
   assert.match(copySrc, /countShareUrlOccurrences/);
   assert.doesNotMatch(copySrc, /has shared your eSIM details securely/);
   assert.doesNotMatch(copySrc, /Here are your eSIM details for/);
-  assert.doesNotMatch(copySrc, / — /);
+  assert.doesNotMatch(copySrc, /Here are the eSIM QR details from/);
   assert.match(controlsSrc, /partnerDisplayName/);
   assert.match(controlsSrc, /buildPartnerShareClipboardText/);
   assert.match(controlsSrc, /destination/);
   assert.match(controlsSrc, /planName/);
   assert.match(controlsSrc, /dataAllowance/);
   assert.match(controlsSrc, /validity/);
+  assert.match(controlsSrc, /resolvePartnerSiteOrigin/);
+  assert.doesNotMatch(controlsSrc, /window\.location\.origin/);
   assert.match(orderDetailSrc, /getPartnerShareBranding/);
   assert.match(orderDetailSrc, /partnerDisplayName/);
   assert.match(orderDetailSrc, /displayShareCompanyName/);
@@ -302,7 +307,6 @@ async function main() {
   assert.match(controlsSrc, /ensureShareUrl|createOrRegeneratePartnerShareLinkAction/);
   assert.doesNotMatch(controlsSrc, /expires in \d+|expires in X /i);
   assert.match(controlsSrc, /navigator\.share/);
-  assert.match(controlsSrc, /window\.location\.origin/);
   assert.match(formSrc, /SHARE_COMPANY_NAME_MAX/);
   assert.match(formSrc, /maxLength=\{SHARE_COMPANY_NAME_MAX\}/);
   assert.match(validateSrc, /SHARE_COMPANY_NAME_MAX = 30/);
@@ -530,17 +534,18 @@ async function main() {
     shareUrl,
     partnerDisplayName: "Rana Travel",
     destination: "Pakistan",
-    planName: "100MB 7Days",
+    planName: "Pakistan 100MB 7Days",
     dataAllowance: "102 MB",
     validity: "7 Days",
   };
   const waText = buildPartnerShareWhatsAppText(pakistanFields);
   assert.equal(
     waText,
-    `Here are the eSIM QR details from Rana Travel for Pakistan 100MB 7Days (102 MB, 7 Days):\n${shareUrl}`
+    `Your eSIM is Ready\n\nDestination: Pakistan\nPlan: 100MB (7 Days)\nIssued by: Rana Travel\n\nView your QR code and installation steps:\n${shareUrl}`
   );
   assert.equal(countShareUrlOccurrences(waText, shareUrl), 1);
-  assert.doesNotMatch(waText, /—/);
+  assert.doesNotMatch(waText, /Pakistan Pakistan/);
+  assert.doesNotMatch(waText, /102 MB/);
   assert.doesNotMatch(waText, /iccid|LPA:|smdp|wallet|discount|activation code|provider|undefined|null/i);
   const waHref = buildPartnerWhatsAppShareHref(pakistanFields);
   assert.match(waHref, /^https:\/\/wa\.me\/\?text=/);
@@ -549,10 +554,10 @@ async function main() {
   assert.equal(countShareUrlOccurrences(decodedWa, shareUrl), 1);
   const web = buildPartnerWebSharePayload(pakistanFields);
   assert.equal(web.url, shareUrl);
-  assert.equal(web.title, "Your eSIM from Rana Travel");
+  assert.equal(web.title, "Your eSIM is Ready");
   assert.equal(
     web.text,
-    "Here are the eSIM QR details from Rana Travel for Pakistan 100MB 7Days (102 MB, 7 Days):"
+    "Your eSIM is Ready\n\nDestination: Pakistan\nPlan: 100MB (7 Days)\nIssued by: Rana Travel"
   );
   assert.equal(web.text.includes(shareUrl), false);
   assert.equal(countShareUrlOccurrences(`${web.text}\n${web.url}`, shareUrl), 1);
@@ -571,7 +576,7 @@ async function main() {
   });
   assert.equal(
     omitted,
-    `Here are the eSIM QR details from Rana Travel for Pakistan:\n${shareUrl}`
+    `Your eSIM is Ready\n\nDestination: Pakistan\nPlan: eSIM\nIssued by: Rana Travel\n\nView your QR code and installation steps:\n${shareUrl}`
   );
   assert.doesNotMatch(omitted, /Not available|undefined|null/);
   assert.equal(countShareUrlOccurrences(omitted, shareUrl), 1);
@@ -579,7 +584,7 @@ async function main() {
   const fallback = buildPartnerShareWhatsAppText({ shareUrl });
   assert.equal(
     fallback,
-    `Here are the eSIM QR details from MAP eSIM:\n${shareUrl}`
+    `Your eSIM is Ready\n\nDestination: your destination\nPlan: eSIM\nIssued by: MAP eSIM\n\nView your QR code and installation steps:\n${shareUrl}`
   );
 
   const strippedSecrets = buildPartnerShareWhatsAppText({
@@ -592,7 +597,7 @@ async function main() {
   });
   assert.equal(
     strippedSecrets,
-    `Here are the eSIM QR details from ABC Tours for Pakistan (7 Days):\n${shareUrl}`
+    `Your eSIM is Ready\n\nDestination: Pakistan\nPlan: 7 Days\nIssued by: ABC Tours\n\nView your QR code and installation steps:\n${shareUrl}`
   );
   assert.doesNotMatch(strippedSecrets, /8900000000000000777|LPA:|iccid/i);
   console.log("PASS P_Q_R_copy_whatsapp_webshare_payloads");
