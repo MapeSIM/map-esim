@@ -811,6 +811,8 @@ model Order {
   providerActivatedAt              DateTime?
   providerExpiresAt                DateTime?
   providerUsageSyncedAt            DateTime?
+  /// Idempotent Google review ask for retail MAP customers only (never partners).
+  reviewEmailSentAt                DateTime?
   createdAt                        DateTime @default(now())
   updatedAt                        DateTime @updatedAt
   
@@ -837,6 +839,8 @@ model Order {
   @@index([lifecycleUsageCheckedAt])
   @@index([providerUsageSyncedAt])
   @@index([providerLifecycleStatus])
+  @@index([reviewEmailSentAt])
+  @@index([createdAt, reviewEmailSentAt])
 }
 
 /// Durable ADMIN company-funded eSIM assignment attempt (provider write outside Prisma tx).

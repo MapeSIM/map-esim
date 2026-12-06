@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Mail } from "lucide-react";
 import { useCurrency } from "@/app/components/currency/CurrencyProvider";
+import GoogleReviewCard from "@/app/components/GoogleReviewCard";
 import OrderInstallActions from "@/app/components/install/OrderInstallActions";
 
 type EmailDeliveryStatus =
@@ -381,6 +382,8 @@ function SuccessContent() {
           qrValue={order?.qrValue}
           iccid={order?.iccid}
         />
+
+        <GoogleReviewCard className="mt-6" />
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
           <Link

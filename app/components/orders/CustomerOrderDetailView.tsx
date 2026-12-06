@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import GoogleReviewCard from "@/app/components/GoogleReviewCard";
 import EsimOrderDetailCard from "@/app/components/orders/EsimOrderDetailCard";
 import CustomerEsimInstallPanel from "@/app/components/orders/CustomerEsimInstallPanel";
 import RaiseIssueModal from "@/app/components/orders/RaiseIssueModal";
@@ -91,6 +92,11 @@ export default function CustomerOrderDetailView({
         shareUrl={orderPath}
         shareTitle={planName}
       />
+
+      {!isRefunded &&
+      (installEligible || customerEsimLineReady(statusBadge)) ? (
+        <GoogleReviewCard />
+      ) : null}
 
       <EsimOrderDetailCard
         orderId={orderId}

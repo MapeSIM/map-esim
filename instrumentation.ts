@@ -8,6 +8,16 @@ export async function register(): Promise<void> {
     "@/app/lib/monitoring/serverErrorMonitoring"
   );
   initServerErrorMonitoring();
+
+  // Retail Google review ask poller (PM2 / long-lived Node). HMR-safe.
+  try {
+    const { startGoogleReviewEmailInterval } = await import(
+      "@/app/lib/email/googleReviewRunner"
+    );
+    startGoogleReviewEmailInterval();
+  } catch {
+    // never throw from instrumentation
+  }
 }
 
 export async function onRequestError(
