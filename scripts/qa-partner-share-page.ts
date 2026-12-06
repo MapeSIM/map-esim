@@ -213,6 +213,11 @@ async function main() {
   assert.match(pageSrc, /flex min-w-0 flex-col items-center text-center/);
   assert.doesNotMatch(pageSrc, /Powered by \{BRAND_NAME\}/);
   assert.doesNotMatch(pageSrc, /auth\(|requireRole/);
+  assert.match(viewSrc, /addDataEligible/);
+  assert.match(viewSrc, /Add More Data/);
+  assert.match(viewSrc, /\/share\/\$\{encodeURIComponent\(token\)\}\/add-data/);
+  assert.match(readSrc, /addDataEligible/);
+  assert.match(readSrc, /buildAddDataEligibility/);
   const logoCmp = read("app/components/partner/PartnerSharePageLogo.tsx");
   assert.match(logoCmp, /object-contain/);
   assert.match(logoCmp, /justify-center/);
@@ -385,10 +390,12 @@ async function main() {
     ]);
     assert.equal(page.branding.companyName, null);
     assert.equal(page.branding.logoUrl, null);
+    assert.equal(typeof page.addDataEligible, "boolean");
     assert.deepEqual(
       Object.keys(page).sort(),
       [
         "activationCode",
+        "addDataEligible",
         "branding",
         "dataAllowance",
         "destinationName",

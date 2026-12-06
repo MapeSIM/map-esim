@@ -8,7 +8,10 @@ import {
   resolveCustomerAddDataIccidLast4,
 } from "@/app/lib/esim/addDataCheckout";
 import { customerEsimLineReady } from "@/app/lib/orders/customerOrderDisplay";
-import { getCustomerOwnedOrderDetail } from "@/app/lib/orders/customerOrders";
+import {
+  getCustomerOwnedOrderDetail,
+  humanizeAddDataBlockedReason,
+} from "@/app/lib/orders/customerOrders";
 
 export const dynamic = "force-dynamic";
 
@@ -126,8 +129,7 @@ export default async function AccountOrderAddDataPage({
               Add More Data is not available for this eSIM
             </p>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
-              This package does not currently support adding more data, or the
-              eSIM is not ready for top-up.
+              {humanizeAddDataBlockedReason(detail.addDataBlockedReason)}
             </p>
           </>
         )}

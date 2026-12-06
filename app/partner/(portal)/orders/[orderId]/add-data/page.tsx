@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import PartnerAddDataForm from "@/app/components/partner/PartnerAddDataForm";
 import { requireRole } from "@/app/lib/auth/session";
+import { humanizeAddDataBlockedReason } from "@/app/lib/esim/addDataPurchaseLabelShared";
 import { getPartnerOwnedOrderDetail } from "@/app/lib/partner/partnerOrders";
 
 export const dynamic = "force-dynamic";
@@ -80,8 +81,7 @@ export default async function PartnerOrderAddDataPage({
               Add More Data is not available for this eSIM
             </p>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
-              This package does not currently support adding more data, or the
-              eSIM is not ready for top-up.
+              {humanizeAddDataBlockedReason(detail.addDataBlockedReason)}
             </p>
           </>
         )}

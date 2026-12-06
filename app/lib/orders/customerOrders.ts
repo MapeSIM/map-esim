@@ -81,6 +81,10 @@ export type CustomerAddDataBlockedReason =
   | "offer_unavailable"
   | "not_supported";
 
+export {
+  humanizeAddDataBlockedReason,
+} from "@/app/lib/esim/addDataPurchaseLabelShared";
+
 export type CustomerAddDataEligibility = {
   offerId: string | null;
   supportTopUp: boolean;
@@ -215,6 +219,16 @@ export function buildAddDataEligibility(input: {
     };
   }
   if (input.catalog.state === "catalog_unavailable") {
+    // Soft-allow when the order is otherwise ready: public catalog snapshots can
+    // briefly miss while purchase still re-validates supportTopUp authoritatively.
+    if (offerId && providerOrderId) {
+      return {
+        ...base,
+        supportTopUp: true,
+        addDataEligible: true,
+        addDataBlockedReason: null,
+      };
+    }
     return {
       ...base,
       addDataEligible: false,

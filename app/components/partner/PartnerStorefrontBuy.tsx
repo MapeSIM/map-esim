@@ -86,6 +86,16 @@ export default function PartnerStorefrontBuy({
           is applied automatically below. Each Issue eSIM creates a new provider
           order.
         </p>
+        <p className="mt-2 text-xs text-[var(--text-muted)]">
+          Need to top up an existing eSIM? Open{" "}
+          <Link
+            href="/partner/orders"
+            className="font-semibold text-[var(--accent-strong)] underline-offset-2 hover:underline"
+          >
+            My eSIMs
+          </Link>{" "}
+          and use Add More Data on the order (same ICCID via recharge).
+        </p>
         {splitPaymentEnabled ? (
           <p className="mt-2 text-xs text-[var(--text-muted)]">
             Choose full Partner balance when it covers the plan. If balance is

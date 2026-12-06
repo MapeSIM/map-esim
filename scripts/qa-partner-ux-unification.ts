@@ -105,6 +105,10 @@ function main() {
   assert.match(orderDetailCard, /Update|Refreshing|Updating/);
   assert.match(partnerCard, /partnerOrderStatusLabel/);
   assert.match(partnerCard, /Amount Paid|amountPaid/);
+  assert.match(partnerCard, /addDataHref/);
+  assert.match(partnerCard, /row\.addDataEligible/);
+  assert.match(partnerCard, /\/add-data/);
+  assert.doesNotMatch(partnerCard, /addDataHref=\{null\}/);
   assert.doesNotMatch(partnerCard, /Recharge|Reward Points/i);
   const partnerInstall = read("app/components/partner/PartnerEsimInstallPanel.tsx");
   assert.match(partnerInstall, /View QR Code & Install/);

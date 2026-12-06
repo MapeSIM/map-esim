@@ -88,6 +88,10 @@ export default function PartnerEsimOrderCard({
   const installAllowed =
     partnerOrderInstallAllowed(row.statusBadge) && !refunded;
   const detailHref = `${ordersRoot}/${encodeURIComponent(row.orderId)}`;
+  const addDataHref =
+    enablePartnerSupport && row.addDataEligible
+      ? `${ordersRoot}/${encodeURIComponent(row.orderId)}/add-data`
+      : null;
   const dataSummary = quickDataSummary(row);
   const usagePath =
     lineReady && enablePartnerSupport && ordersRoot !== "/sandbox/orders"
@@ -178,7 +182,7 @@ export default function PartnerEsimOrderCard({
         qrDownloadHref={null}
         enableShare={false}
         shareUrl={null}
-        addDataHref={null}
+        addDataHref={addDataHref}
         onRaiseIssue={
           canRaiseIssue ? () => setRaiseIssueOpen(true) : undefined
         }
@@ -269,6 +273,14 @@ export default function PartnerEsimOrderCard({
           <p className="text-sm text-[var(--text-muted)]">
             Installation QR is unavailable because this eSIM has expired.
           </p>
+          {addDataHref ? (
+            <Link
+              href={addDataHref}
+              className={`${partnerSecondaryCtaClass} mt-3`}
+            >
+              Add More Data
+            </Link>
+          ) : null}
         </section>
       ) : null}
     </div>

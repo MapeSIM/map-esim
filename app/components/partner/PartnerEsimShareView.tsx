@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type CSSProperties } from "react";
-import { Copy, RefreshCw, Share2 } from "lucide-react";
+import { Copy, Plus, RefreshCw, Share2 } from "lucide-react";
 import EsimActionSheet from "@/app/components/install/EsimActionSheet";
 import SmartInstallEsimButton from "@/app/components/install/SmartInstallEsimButton";
 import type { PartnerEsimSharePageData } from "@/app/lib/partner/partnerEsimShareRead";
@@ -183,6 +183,17 @@ export default function PartnerEsimShareView({ token, data }: Props) {
             style={brandInstallStyle(data)}
           />
         </div>
+      ) : null}
+
+      {data.addDataEligible ? (
+        <Link
+          href={`/share/${encodeURIComponent(token)}/add-data`}
+          className={installBtnClass}
+          style={brandInstallStyle(data)}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add More Data
+        </Link>
       ) : null}
 
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5">

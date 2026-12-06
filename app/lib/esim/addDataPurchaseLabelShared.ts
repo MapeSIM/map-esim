@@ -6,6 +6,40 @@
 /** Idempotency prefix — encodes MAP local source order without a schema change. */
 export const ADD_DATA_IDEMPOTENCY_PREFIX = "adddata_";
 
+/** Why Add More Data is blocked — null when eligible. Kept client-safe. */
+export type AddDataBlockedReason =
+  | "refunded"
+  | "not_ready"
+  | "missing_offer"
+  | "missing_provider_order"
+  | "catalog_unavailable"
+  | "offer_unavailable"
+  | "not_supported";
+
+/** Human-readable blocked copy for add-data review pages. */
+export function humanizeAddDataBlockedReason(
+  reason: AddDataBlockedReason | null | undefined
+): string {
+  switch (reason) {
+    case "refunded":
+      return "This eSIM was refunded, so Add More Data is not available.";
+    case "not_ready":
+      return "This eSIM is not ready for top-up yet. Try again once it is active.";
+    case "missing_offer":
+      return "The original plan could not be found for this eSIM.";
+    case "missing_provider_order":
+      return "Provider order details are missing, so top-up cannot start yet.";
+    case "catalog_unavailable":
+      return "Plan catalog is temporarily unavailable. Please try again shortly.";
+    case "offer_unavailable":
+      return "This plan is no longer listed for top-up.";
+    case "not_supported":
+      return "This package does not support adding more data.";
+    default:
+      return "This package does not currently support adding more data, or the eSIM is not ready for top-up.";
+  }
+}
+
 const LOCAL_ORDER_ID_RE = /^[A-Za-z0-9_-]+$/;
 
 export function isAddDataIdempotencyKey(
