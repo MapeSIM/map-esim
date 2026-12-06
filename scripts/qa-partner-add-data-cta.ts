@@ -1,5 +1,6 @@
 /**
- * Offline QA: Partner / customer / white-label Add More Data CTA wiring.
+ * Offline QA: Partner / customer Add More Data CTA wiring.
+ * White-label share pages must NOT expose Add More Data to end customers.
  * No DB. No token mint. Avoids server-only modules.
  */
 import assert from "node:assert/strict";
@@ -30,23 +31,28 @@ function main() {
   assert.doesNotMatch(partnerInstall, /Add More Data/);
 
   const shareView = read("app/components/partner/PartnerEsimShareView.tsx");
-  assert.match(shareView, /addDataEligible/);
-  assert.match(
-    shareView,
-    /\/share\/\$\{encodeURIComponent\(token\)\}\/add-data/
-  );
-  assert.match(shareView, /Add More Data/);
+  assert.doesNotMatch(shareView, /addDataEligible/);
+  assert.doesNotMatch(shareView, /Add More Data/);
+  assert.doesNotMatch(shareView, /\/add-data/);
 
   const shareAddData = read("app/share/[token]/add-data/page.tsx");
-  assert.match(shareAddData, /getPartnerEsimSharePageData/);
-  assert.match(shareAddData, /\/partner\/orders\//);
-  assert.match(shareAddData, /add-data/);
-  assert.match(shareAddData, /Request on WhatsApp|Request a top-up/);
-  assert.doesNotMatch(shareAddData, /mapesim\.com/);
+  assert.match(
+    shareAddData,
+    /redirect\(`\/share\/\$\{encodeURIComponent\(token\)\}`\)/
+  );
+  assert.doesNotMatch(shareAddData, /Request on WhatsApp|Request a top-up/);
+  assert.doesNotMatch(shareAddData, /PartnerAddDataForm/);
+  assert.doesNotMatch(shareAddData, /humanizeAddDataBlockedReason/);
 
   const shareRead = read("app/lib/partner/partnerEsimShareRead.ts");
-  assert.match(shareRead, /addDataEligible/);
-  assert.match(shareRead, /buildAddDataEligibility/);
+  assert.doesNotMatch(shareRead, /addDataEligible/);
+  assert.doesNotMatch(shareRead, /buildAddDataEligibility/);
+
+  const customerDetail = read(
+    "app/components/orders/CustomerOrderDetailView.tsx"
+  );
+  assert.match(customerDetail, /addDataEligible/);
+  assert.match(customerDetail, /\/add-data/);
 
   const customerOrders = read("app/lib/orders/customerOrders.ts");
   assert.match(

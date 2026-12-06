@@ -32,22 +32,12 @@ import {
   normalizeProviderUsagePayload,
   type CustomerUsageSnapshot,
 } from "@/app/lib/orders/customerEsimUsage";
-import {
-  buildAddDataEligibility,
-  lookupOfferTopUpFromCatalog,
-} from "@/app/lib/orders/customerOrders";
 import { customerFlagImageUrl } from "@/app/lib/orders/customerOrderDisplay";
-import {
-  displayOrUnavailable,
-  partnerOrderIsRefunded,
-  partnerOrderLineReady,
-  partnerOrderStatusFromPurchase,
-} from "@/app/lib/partner/partnerOrdersDisplay";
+import { displayOrUnavailable } from "@/app/lib/partner/partnerOrdersDisplay";
 import { resolvePartnerEsimShareToken } from "@/app/lib/partner/partnerEsimShareToken";
 import { loadPublicShareBrandingForPartner } from "@/app/lib/partner/partnerShareBranding";
 import type { PartnerShareBrandingFields } from "@/app/lib/partner/partnerShareBrandingValidate";
 import { SHARE_PAGE_UNAVAILABLE_MESSAGE } from "@/app/lib/share/shareSurface";
-import { normalizeOfferId } from "@/app/lib/vesim/server";
 
 export const SHARE_STATUS_READY = "Ready to install";
 
@@ -67,8 +57,6 @@ export type PartnerEsimSharePageData = {
   fullIccid: string | null;
   hasInstallDetails: boolean;
   installDetailsAvailable: boolean;
-  /** Public CTA gate only — never includes providerOrderId / offerId. */
-  addDataEligible: boolean;
   branding: PartnerEsimSharePublicBranding;
 };
 
@@ -117,11 +105,6 @@ async function loadCompletedShareOrder(orderId: string): Promise<{
   destinationCode: string | null;
   iccidEncrypted: string | null;
   providerOrderId: string;
-  purchaseProviderOrderId: string | null;
-  offerId: string | null;
-  purchaseOfferId: string | null;
-  purchaseStatus: PartnerEsimPurchaseStatus;
-  providerLifecycleStatus: string | null;
   purchaseDestination: string | null;
   purchasePlanName: string | null;
   purchaseData: string | null;
@@ -134,14 +117,11 @@ async function loadCompletedShareOrder(orderId: string): Promise<{
       fundingSource: OrderFundingSource.PARTNER_BALANCE,
     },
     select: {
-      status: true,
       destinationName: true,
       destinationCode: true,
       planName: true,
       dataAllowance: true,
       validity: true,
-      offerId: true,
-      providerOrderId: true,
       order: {
         select: {
           id: true,
@@ -153,8 +133,6 @@ async function loadCompletedShareOrder(orderId: string): Promise<{
           validity: true,
           iccidEncrypted: true,
           providerOrderId: true,
-          offerId: true,
-          providerLifecycleStatus: true,
         },
       },
     },
@@ -174,53 +152,11 @@ async function loadCompletedShareOrder(orderId: string): Promise<{
     destinationCode: (purchase.destinationCode ?? "").trim() || null,
     iccidEncrypted: purchase.order.iccidEncrypted,
     providerOrderId: purchase.order.providerOrderId,
-    purchaseProviderOrderId: (purchase.providerOrderId ?? "").trim() || null,
-    offerId: purchase.order.offerId,
-    purchaseOfferId: purchase.offerId,
-    purchaseStatus: purchase.status,
-    providerLifecycleStatus: purchase.order.providerLifecycleStatus,
     purchaseDestination: purchase.destinationName || purchase.destinationCode,
     purchasePlanName: purchase.planName,
     purchaseData: purchase.dataAllowance,
     purchaseValidity: purchase.validity,
   };
-}
-
-async function resolveShareAddDataEligible(row: {
-  destinationCode: string | null;
-  providerOrderId: string;
-  purchaseProviderOrderId: string | null;
-  offerId: string | null;
-  purchaseOfferId: string | null;
-  purchaseStatus: PartnerEsimPurchaseStatus;
-  providerLifecycleStatus: string | null;
-}): Promise<boolean> {
-  const statusBadge = partnerOrderStatusFromPurchase(row.purchaseStatus, {
-    providerLifecycleStatus: row.providerLifecycleStatus,
-  });
-  const isRefunded = partnerOrderIsRefunded(statusBadge);
-  const lineReady = partnerOrderLineReady(statusBadge) && !isRefunded;
-  const offerId =
-    normalizeOfferId(row.purchaseOfferId) ||
-    normalizeOfferId(row.offerId) ||
-    null;
-  const providerOrderId =
-    (row.providerOrderId ?? "").trim() ||
-    (row.purchaseProviderOrderId ?? "").trim() ||
-    null;
-  const catalog = await lookupOfferTopUpFromCatalog(
-    offerId,
-    row.destinationCode,
-    new Map()
-  );
-  const addData = buildAddDataEligibility({
-    providerOrderId,
-    offerId,
-    isRefunded,
-    installEligible: lineReady,
-    catalog,
-  });
-  return addData.addDataEligible;
 }
 
 /**
@@ -272,12 +208,6 @@ export async function getPartnerEsimSharePageData(
   );
 
   const branding = await loadPublicShareBrandingForPartner(resolved.partnerId);
-  let addDataEligible = false;
-  try {
-    addDataEligible = await resolveShareAddDataEligible(row);
-  } catch {
-    addDataEligible = false;
-  }
 
   return {
     destinationName: displayOrUnavailable(
@@ -297,7 +227,6 @@ export async function getPartnerEsimSharePageData(
     fullIccid,
     hasInstallDetails: installAvailable,
     installDetailsAvailable: Boolean(lpa || install.smdpAddress || install.activationCode),
-    addDataEligible,
     branding,
   };
 }
