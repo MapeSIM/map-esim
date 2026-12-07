@@ -513,7 +513,16 @@ async function main() {
       );
 
       const recon = dashboard.reconciliation;
-      assert.ok(recon.actionableCount >= 6, `actionable=${recon.actionableCount}`);
+      assert.equal(
+        recon.actionableCount,
+        recon.needActionCount,
+        "actionableCount must alias needActionCount"
+      );
+      assert.ok(
+        recon.needActionCount >= 6,
+        `needAction=${recon.needActionCount}`
+      );
+      assert.ok(recon.waitingCount >= 1, `waiting=${recon.waitingCount}`);
       assert.ok(recon.lockedCount >= 2, `locked=${recon.lockedCount}`);
       assert.ok(recon.openCount >= 1, `open=${recon.openCount}`);
       assert.ok(recon.resolvedCount >= 1, `resolved=${recon.resolvedCount}`);
@@ -549,7 +558,7 @@ async function main() {
       record(
         "reconciliation counts match local fixture classifications",
         "PASS",
-        `actionable=${recon.actionableCount} open=${recon.openCount} locked=${recon.lockedCount} resolved=${recon.resolvedCount}`
+        `needAction=${recon.needActionCount} waiting=${recon.waitingCount} open=${recon.openCount} locked=${recon.lockedCount} resolved=${recon.resolvedCount}`
       );
       record(
         "open, locked, resolved, HIGH, CRITICAL, provider-uncertain, finalization, refund, email and ICCID counts",

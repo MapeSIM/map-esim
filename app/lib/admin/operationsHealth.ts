@@ -5,12 +5,7 @@
  */
 import "server-only";
 
-import {
-  Role,
-  WalletEsimPurchaseStatus,
-  AdminPackageAssignmentStatus,
-  WalletTopupStatus,
-} from "@prisma/client";
+import { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { prisma, runPrismaTasksInBatches } from "@/app/lib/db";
 import { assertAdminPermission } from "@/app/lib/admin/adminPermissionAccess";
@@ -41,10 +36,14 @@ import {
   isOrderEmailInboxMatch,
   isVisibleOrderEmailDelivery,
   orderEmailInboxStatusOr,
-  RECONCILIATION_STUCK_AGE_MS,
+  simpleReconciliationBucket,
   type ReconciliationCategory,
   type ReconciliationSourceType,
 } from "@/app/lib/admin/reconciliationClassify";
+import {
+  RECONCILIATION_CANDIDATE_METRICS_TAKE,
+  loadReconciliationMetricsCandidates,
+} from "@/app/lib/admin/reconciliationCandidates";
 import {
   buildOperationsWarnings,
   classifyAppEnvironment,
@@ -78,7 +77,7 @@ import {
   type OperationalControlsHealthSnapshot,
 } from "@/app/lib/admin/operationalControlsPolicy";
 
-const METRICS_TAKE = 120;
+const METRICS_TAKE = RECONCILIATION_CANDIDATE_METRICS_TAKE;
 
 /**
  * Resolve payment-gateway readiness inputs from env. Each check is isolated so
@@ -164,7 +163,16 @@ export type ApplicationDatabaseHealth = HealthCardMeta & {
 };
 
 export type ReconciliationOpsHealth = HealthCardMeta & {
+  /** Same meaning as Stuck Cases "Need Action" (simpleReconciliationBucket). */
+  needActionCount: number;
+  /** Same meaning as Stuck Cases "Waiting". */
+  waitingCount: number;
+  /**
+   * Alias of needActionCount — kept for callers that still read actionableCount.
+   * DEGRADED / attention KPIs must use need-action, not all unresolved.
+   */
   actionableCount: number;
+  /** Unlocked need-action cases. */
   openCount: number;
   lockedCount: number;
   resolvedCount: number;
@@ -395,11 +403,10 @@ async function collectReconciliationCases(now: Date): Promise<{
   cases: MetricCase[];
   truncated: boolean;
 }> {
-  const stuckBefore = new Date(now.getTime() - RECONCILIATION_STUCK_AGE_MS);
-  // Batch heavy reads (2–3 at a time) so Neon connection_limit is not exhausted
-  // when /admin/operations loads alongside alert aggregation.
-  const [
+  // Shared inclusion rules with /admin/reconciliation (no READY / abandoned topups).
+  const {
     purchases,
+    partnerPurchases,
     assignments,
     topups,
     emailPurchases,
@@ -407,241 +414,12 @@ async function collectReconciliationCases(now: Date): Promise<{
     walletEmailTxs,
     iccidOrders,
     resolvedSample,
-  ] = await runPrismaTasksInBatches(
-    [
-      () =>
-        prisma.walletEsimPurchase.findMany({
-          where: {
-            OR: [
-              { status: WalletEsimPurchaseStatus.RECONCILIATION_REQUIRED },
-              {
-                status: {
-                  in: [
-                    WalletEsimPurchaseStatus.FUNDS_RESERVED,
-                    WalletEsimPurchaseStatus.PROVIDER_PENDING,
-                  ],
-                },
-                updatedAt: { lte: stuckBefore },
-              },
-            ],
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            providerOrderId: true,
-            providerResultKind: true,
-            failureCategory: true,
-            failureCode: true,
-            debitTransactionId: true,
-            refundTransactionId: true,
-            orderId: true,
-            emailDeliveryStatus: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-            providerRefreshClaimedAt: true,
-            providerRefreshCompletedAt: true,
-            providerRefreshResult: true,
-          },
-        }),
-      () =>
-        prisma.adminPackageAssignment.findMany({
-          where: {
-            OR: [
-              { status: AdminPackageAssignmentStatus.RECONCILIATION_REQUIRED },
-              {
-                status: {
-                  in: [
-                    AdminPackageAssignmentStatus.PROVIDER_PENDING,
-                    AdminPackageAssignmentStatus.READY,
-                  ],
-                },
-                updatedAt: { lte: stuckBefore },
-              },
-            ],
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            providerOrderId: true,
-            providerResultKind: true,
-            failureCategory: true,
-            failureCode: true,
-            orderId: true,
-            emailDeliveryStatus: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-            providerRefreshClaimedAt: true,
-            providerRefreshCompletedAt: true,
-            providerRefreshResult: true,
-          },
-        }),
-      () =>
-        prisma.walletTopup.findMany({
-          where: {
-            OR: [
-              { status: WalletTopupStatus.RECONCILIATION_REQUIRED },
-              {
-                status: {
-                  in: [
-                    WalletTopupStatus.AWAITING_PAYMENT,
-                    WalletTopupStatus.PAYMENT_PENDING,
-                  ],
-                },
-                updatedAt: { lte: stuckBefore },
-              },
-            ],
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            failureCategory: true,
-            failureCode: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-          },
-        }),
-      () =>
-        prisma.walletEsimPurchase.findMany({
-          where: {
-            reconciliationResolvedAt: null,
-            OR: orderEmailInboxStatusOr(now),
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            providerOrderId: true,
-            providerResultKind: true,
-            failureCategory: true,
-            failureCode: true,
-            debitTransactionId: true,
-            refundTransactionId: true,
-            orderId: true,
-            emailDeliveryStatus: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-            providerRefreshClaimedAt: true,
-            providerRefreshCompletedAt: true,
-            providerRefreshResult: true,
-          },
-        }),
-      () =>
-        prisma.adminPackageAssignment.findMany({
-          where: {
-            reconciliationResolvedAt: null,
-            OR: orderEmailInboxStatusOr(now),
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            providerOrderId: true,
-            providerResultKind: true,
-            failureCategory: true,
-            failureCode: true,
-            orderId: true,
-            emailDeliveryStatus: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-            providerRefreshClaimedAt: true,
-            providerRefreshCompletedAt: true,
-            providerRefreshResult: true,
-          },
-        }),
-      () =>
-        prisma.walletTransaction.findMany({
-          where: {
-            emailNotificationStatus: { in: ["failed", "not_configured"] },
-            reconciliationResolvedAt: null,
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            emailNotificationStatus: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-          },
-        }),
-      () =>
-        prisma.order.findMany({
-          where: {
-            OR: [{ iccidHash: null }, { iccidCapturedAt: null }],
-            status: "COMPLETED",
-            reconciliationResolvedAt: null,
-          },
-          orderBy: { updatedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            providerOrderId: true,
-            iccidHash: true,
-            iccidCapturedAt: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-          },
-        }),
-      () =>
-        prisma.walletEsimPurchase.findMany({
-          where: { NOT: { reconciliationResolvedAt: null } },
-          orderBy: { reconciliationResolvedAt: "desc" },
-          take: METRICS_TAKE,
-          select: {
-            status: true,
-            providerOrderId: true,
-            providerResultKind: true,
-            failureCategory: true,
-            failureCode: true,
-            debitTransactionId: true,
-            refundTransactionId: true,
-            orderId: true,
-            emailDeliveryStatus: true,
-            reconciliationResolvedAt: true,
-            reconciliationLockedAt: true,
-            reconciliationEscalatedAt: true,
-            reconciliationEscalationPriority: true,
-            updatedAt: true,
-            providerRefreshClaimedAt: true,
-            providerRefreshCompletedAt: true,
-            providerRefreshResult: true,
-          },
-        }),
-    ],
-    3
-  );
-
-  const truncated =
-    purchases.length >= METRICS_TAKE ||
-    assignments.length >= METRICS_TAKE ||
-    topups.length >= METRICS_TAKE ||
-    emailPurchases.length >= METRICS_TAKE ||
-    emailAssignments.length >= METRICS_TAKE ||
-    walletEmailTxs.length >= METRICS_TAKE ||
-    iccidOrders.length >= METRICS_TAKE ||
-    resolvedSample.length >= METRICS_TAKE;
+    truncated,
+  } = await loadReconciliationMetricsCandidates({
+    now,
+    take: METRICS_TAKE,
+    batchConcurrency: 3,
+  });
 
   const cases: MetricCase[] = [];
 
@@ -649,6 +427,15 @@ async function collectReconciliationCases(now: Date): Promise<{
     cases.push(
       toMetricCase({
         sourceType: "wallet_purchase",
+        ...row,
+        now,
+      })
+    );
+  }
+  for (const row of partnerPurchases) {
+    cases.push(
+      toMetricCase({
+        sourceType: "partner_purchase",
         ...row,
         now,
       })
@@ -762,6 +549,34 @@ async function collectReconciliationCases(now: Date): Promise<{
   return { cases, truncated };
 }
 
+function emptyReconciliationOpsHealth(
+  checkedAt: Date,
+  freshness: DataFreshness = "NOT_AVAILABLE"
+): ReconciliationOpsHealth {
+  return {
+    checkedAtLabel: nowLabel(checkedAt),
+    freshness,
+    needActionCount: 0,
+    waitingCount: 0,
+    actionableCount: 0,
+    openCount: 0,
+    lockedCount: 0,
+    resolvedCount: 0,
+    highPriorityCount: 0,
+    criticalPriorityCount: 0,
+    providerUncertainCount: 0,
+    finalizationFailedCount: 0,
+    refundPendingCount: 0,
+    failedEmailCount: 0,
+    orderEmailFailedCount: 0,
+    walletNotificationFailedCount: 0,
+    iccidPendingCount: 0,
+    oldestUnresolvedAgeLabel: "—",
+    refreshOrRecoveryInProgressCount: 0,
+    truncated: false,
+  };
+}
+
 function summarizeReconciliation(
   cases: MetricCase[],
   truncated: boolean,
@@ -774,10 +589,32 @@ function summarizeReconciliation(
   const match = (filter: Parameters<typeof categoryMatchesFilter>[1]) =>
     cases.filter((c) => categoryMatchesFilter(c.category, filter, opts(c)));
 
-  const actionable = match("needs_review");
-  const open = actionable.filter((c) => !c.locked);
+  // Align with Stuck Cases KPIs (need_action / waiting / resolved).
+  let needActionCount = 0;
+  let waitingCount = 0;
+  let resolvedCount = 0;
+  for (const c of cases) {
+    const bucket = simpleReconciliationBucket({
+      category: c.category,
+      locked: c.locked,
+      escalated: c.escalated,
+    });
+    if (bucket === "need_action") needActionCount += 1;
+    else if (bucket === "waiting") waitingCount += 1;
+    else resolvedCount += 1;
+  }
+
+  const needAction = cases.filter(
+    (c) =>
+      simpleReconciliationBucket({
+        category: c.category,
+        locked: c.locked,
+        escalated: c.escalated,
+      }) === "need_action"
+  );
+  const unresolved = cases.filter((c) => c.category !== "RESOLVED");
+  const open = needAction.filter((c) => !c.locked);
   const locked = match("locked");
-  const resolved = match("resolved");
   const providerUncertain = match("provider_uncertain");
   const finalizationFailed = match("finalization_failed");
   const refundPending = match("refund_pending");
@@ -788,30 +625,32 @@ function summarizeReconciliation(
 
   let highPriorityCount = 0;
   let criticalPriorityCount = 0;
-  for (const c of actionable) {
+  for (const c of needAction) {
     const p = (c.priority ?? "").trim().toUpperCase();
     if (p === "HIGH") highPriorityCount += 1;
     if (p === "CRITICAL") criticalPriorityCount += 1;
   }
 
   let oldestMs: number | null = null;
-  for (const c of actionable) {
+  for (const c of unresolved) {
     const age = checkedAt.getTime() - c.updatedAt.getTime();
     if (!Number.isFinite(age)) continue;
     if (oldestMs == null || age > oldestMs) oldestMs = age;
   }
 
-  const refreshOrRecoveryInProgressCount = actionable.filter(
+  const refreshOrRecoveryInProgressCount = unresolved.filter(
     (c) => c.refreshInProgress
   ).length;
 
   return {
     checkedAtLabel: nowLabel(checkedAt),
     freshness: "DATABASE_DERIVED",
-    actionableCount: actionable.length,
+    needActionCount,
+    waitingCount,
+    actionableCount: needActionCount,
     openCount: open.length,
     lockedCount: locked.length,
-    resolvedCount: resolved.length,
+    resolvedCount,
     highPriorityCount,
     criticalPriorityCount,
     providerUncertainCount: providerUncertain.length,
@@ -1024,26 +863,7 @@ export async function getOperationsHealthDashboard(): Promise<OperationsHealthDa
       providerObs = providerTs;
       operationalControls = controls;
     } catch {
-      reconciliation = {
-        checkedAtLabel: nowLabel(checkedAt),
-        freshness: "NOT_AVAILABLE",
-        actionableCount: 0,
-        openCount: 0,
-        lockedCount: 0,
-        resolvedCount: 0,
-        highPriorityCount: 0,
-        criticalPriorityCount: 0,
-        providerUncertainCount: 0,
-        finalizationFailedCount: 0,
-        refundPendingCount: 0,
-        failedEmailCount: 0,
-        orderEmailFailedCount: 0,
-        walletNotificationFailedCount: 0,
-        iccidPendingCount: 0,
-        oldestUnresolvedAgeLabel: "—",
-        refreshOrRecoveryInProgressCount: 0,
-        truncated: false,
-      };
+      reconciliation = emptyReconciliationOpsHealth(checkedAt);
       operationalControls = await getOperationalControlsHealthSnapshot();
     }
     try {
@@ -1052,26 +872,7 @@ export async function getOperationsHealthDashboard(): Promise<OperationsHealthDa
       migration = { name: null, finishedAt: null };
     }
   } else {
-    reconciliation = {
-      checkedAtLabel: nowLabel(checkedAt),
-      freshness: "NOT_AVAILABLE",
-      actionableCount: 0,
-      openCount: 0,
-      lockedCount: 0,
-      resolvedCount: 0,
-      highPriorityCount: 0,
-      criticalPriorityCount: 0,
-      providerUncertainCount: 0,
-      finalizationFailedCount: 0,
-      refundPendingCount: 0,
-      failedEmailCount: 0,
-      orderEmailFailedCount: 0,
-      walletNotificationFailedCount: 0,
-      iccidPendingCount: 0,
-      oldestUnresolvedAgeLabel: "—",
-      refreshOrRecoveryInProgressCount: 0,
-      truncated: false,
-    };
+    reconciliation = emptyReconciliationOpsHealth(checkedAt);
     operationalControls = await getOperationalControlsHealthSnapshot();
   }
 

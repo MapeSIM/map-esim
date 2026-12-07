@@ -156,7 +156,7 @@ function OperationsPriorityView({
     : "/admin/operations";
 
   const issuesNeedingAttention =
-    recon.actionableCount +
+    recon.needActionCount +
     (alertSummary.detectionStatus === "UNAVAILABLE"
       ? 0
       : alertSummary.criticalCount + alertSummary.highCount);
@@ -444,12 +444,13 @@ function OperationsDeferredView({
           status={
             recon.criticalPriorityCount > 0
               ? "DEGRADED"
-              : recon.actionableCount > 0
+              : recon.needActionCount > 0
                 ? "DEGRADED"
                 : "HEALTHY"
           }
         >
-          <Metric label="Actionable" value={recon.actionableCount} />
+          <Metric label="Need action" value={recon.needActionCount} />
+          <Metric label="Waiting" value={recon.waitingCount} />
           <Metric label="Open (unlocked)" value={recon.openCount} />
           <Metric label="Locked" value={recon.lockedCount} />
           <Metric label="Resolved (sample)" value={recon.resolvedCount} />

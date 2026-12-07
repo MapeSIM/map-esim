@@ -19,7 +19,6 @@ import {
   maskProviderOrderRef,
 } from "@/app/lib/admin/display";
 import {
-  RECONCILIATION_STUCK_AGE_MS,
   categoryLabel,
   categoryMatchesFilter,
   classifyReconciliationCase,
@@ -32,7 +31,6 @@ import {
   isStaleSendingEmailDelivery,
   isStuckAttemptAge,
   isValidReconciliationSourceType,
-  orderEmailInboxStatusOr,
   parseReconciliationFilter,
   summarizeSimpleReconciliationBuckets,
   type ReconciliationCategory,
@@ -41,13 +39,25 @@ import {
   type ReconciliationSourceType,
   type SimpleReconciliationSummary,
 } from "@/app/lib/admin/reconciliationClassify";
+import {
+  RECONCILIATION_CANDIDATE_LIST_TAKE,
+  assignmentReconciliationWhere,
+  iccidPendingReconciliationWhere,
+  orderEmailAssignmentWhere,
+  orderEmailPurchaseWhere,
+  partnerPurchaseReconciliationWhere,
+  reconciliationStuckBefore,
+  topupReconciliationWhere,
+  walletEmailReconciliationWhere,
+  walletPurchaseReconciliationWhere,
+} from "@/app/lib/admin/reconciliationCandidates";
 import { ORDER_EMAIL_NOT_CONFIGURED_LABEL } from "@/app/lib/admin/reconciliationCaseShared";
 import { redirect } from "next/navigation";
 import { formatUsdCents } from "@/app/lib/wallet/display";
 import { assertAdminPermission } from "@/app/lib/admin/adminPermissionAccess";
 import { requireRole } from "@/app/lib/auth/session";
 
-export const RECONCILIATION_LIST_LIMIT = 40;
+export const RECONCILIATION_LIST_LIMIT = RECONCILIATION_CANDIDATE_LIST_TAKE;
 
 export type ReconciliationListRow = {
   sourceType: ReconciliationSourceType;
@@ -263,7 +273,7 @@ export async function getReconciliationListPage(options: {
 }> {
   const filter = parseReconciliationFilter(options.filter);
   const now = new Date();
-  const stuckBefore = new Date(now.getTime() - RECONCILIATION_STUCK_AGE_MS);
+  const stuckBefore = reconciliationStuckBefore(now);
 
   try {
     const [
@@ -277,20 +287,7 @@ export async function getReconciliationListPage(options: {
       iccidOrders,
     ] = await Promise.all([
       prisma.walletEsimPurchase.findMany({
-        where: {
-          OR: [
-            { status: WalletEsimPurchaseStatus.RECONCILIATION_REQUIRED },
-            {
-              status: {
-                in: [
-                  WalletEsimPurchaseStatus.FUNDS_RESERVED,
-                  WalletEsimPurchaseStatus.PROVIDER_PENDING,
-                ],
-              },
-              updatedAt: { lte: stuckBefore },
-            },
-          ],
-        },
+        where: walletPurchaseReconciliationWhere(stuckBefore),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -325,15 +322,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.partnerEsimPurchase.findMany({
-        where: {
-          OR: [
-            { status: PartnerEsimPurchaseStatus.RECONCILIATION_REQUIRED },
-            {
-              status: PartnerEsimPurchaseStatus.PROVIDER_PENDING,
-              updatedAt: { lte: stuckBefore },
-            },
-          ],
-        },
+        where: partnerPurchaseReconciliationWhere(stuckBefore),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -373,15 +362,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.adminPackageAssignment.findMany({
-        where: {
-          OR: [
-            { status: AdminPackageAssignmentStatus.RECONCILIATION_REQUIRED },
-            {
-              status: AdminPackageAssignmentStatus.PROVIDER_PENDING,
-              updatedAt: { lte: stuckBefore },
-            },
-          ],
-        },
+        where: assignmentReconciliationWhere(stuckBefore),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -411,7 +392,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.walletTopup.findMany({
-        where: { status: WalletTopupStatus.RECONCILIATION_REQUIRED },
+        where: topupReconciliationWhere(),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -432,10 +413,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.walletEsimPurchase.findMany({
-        where: {
-          status: WalletEsimPurchaseStatus.COMPLETED,
-          OR: orderEmailInboxStatusOr(now),
-        },
+        where: orderEmailPurchaseWhere(now),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -466,10 +444,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.adminPackageAssignment.findMany({
-        where: {
-          status: AdminPackageAssignmentStatus.COMPLETED,
-          OR: orderEmailInboxStatusOr(now),
-        },
+        where: orderEmailAssignmentWhere(now),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -499,10 +474,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.walletTransaction.findMany({
-        where: {
-          status: WalletTransactionStatus.COMPLETED,
-          emailNotificationStatus: { in: ["failed", "not_configured"] },
-        },
+        where: walletEmailReconciliationWhere(),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {
@@ -525,46 +497,7 @@ export async function getReconciliationListPage(options: {
         },
       }),
       prisma.order.findMany({
-        where: {
-          status: OrderStatus.COMPLETED,
-          iccidHash: null,
-          iccidCapturedAt: null,
-          providerOrderId: { not: "" },
-          // Refunded / lifecycle-released orders are not ICCID-pending warnings.
-          reconciliationResolvedAt: null,
-          AND: [
-            {
-              refundRequests: {
-                none: { status: RefundRequestStatus.COMPLETED },
-              },
-            },
-            {
-              partnerRefundRequests: {
-                none: { status: RefundRequestStatus.COMPLETED },
-              },
-            },
-            {
-              OR: [
-                { walletEsimPurchase: null },
-                {
-                  walletEsimPurchase: {
-                    status: { not: WalletEsimPurchaseStatus.FAILED_REFUNDED },
-                  },
-                },
-              ],
-            },
-            {
-              OR: [
-                { partnerEsimPurchase: null },
-                {
-                  partnerEsimPurchase: {
-                    status: { not: PartnerEsimPurchaseStatus.FAILED_REFUNDED },
-                  },
-                },
-              ],
-            },
-          ],
-        },
+        where: iccidPendingReconciliationWhere(),
         orderBy: { updatedAt: "desc" },
         take: RECONCILIATION_LIST_LIMIT,
         select: {

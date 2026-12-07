@@ -96,8 +96,36 @@ function main() {
   console.log("PASS status_model_and_db_mapping");
 
   // --- Reconciliation classification reuse ---
+  const candidates = read("app/lib/admin/reconciliationCandidates.ts");
   assert.match(service, /classifyReconciliationCase/);
   assert.match(service, /categoryMatchesFilter/);
+  assert.match(service, /simpleReconciliationBucket/);
+  assert.match(service, /loadReconciliationMetricsCandidates/);
+  assert.match(service, /needActionCount/);
+  assert.match(service, /waitingCount/);
+  assert.match(page, /Need action/);
+  assert.match(page, /Waiting/);
+  assert.match(page, /recon\.needActionCount/);
+  assert.match(candidates, /assignmentReconciliationWhere/);
+  assert.match(candidates, /topupReconciliationWhere/);
+  assert.match(candidates, /AWAITING_PAYMENT|PAYMENT_PENDING/);
+  assert.match(
+    candidates,
+    /Does NOT include abandoned AWAITING_PAYMENT|Does NOT include stale READY/
+  );
+  assert.doesNotMatch(
+    candidates,
+    /AdminPackageAssignmentStatus\.READY/
+  );
+  assert.doesNotMatch(
+    candidates,
+    /WalletTopupStatus\.AWAITING_PAYMENT|WalletTopupStatus\.PAYMENT_PENDING/
+  );
+  assert.doesNotMatch(service, /AdminPackageAssignmentStatus\.READY/);
+  assert.doesNotMatch(
+    service,
+    /WalletTopupStatus\.AWAITING_PAYMENT|WalletTopupStatus\.PAYMENT_PENDING/
+  );
   const cat = classifyReconciliationCase({
     sourceType: "wallet_purchase",
     status: "RECONCILIATION_REQUIRED",

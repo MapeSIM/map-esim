@@ -356,12 +356,23 @@ function main() {
     /Mark resolved|refundReservedFunds|deliverOrderEmail|scheduleWallet|backfill-order/i
   );
   assert.doesNotMatch(service, /"use server"/);
+  const candidates = read("app/lib/admin/reconciliationCandidates.ts");
   assert.match(service, /maskProviderOrderRef/);
   assert.match(service, /RECONCILIATION_REQUIRED/);
   assert.match(service, /FUNDS_RESERVED/);
   assert.match(service, /emailNotificationStatus/);
-  assert.match(service, /iccidHash:\s*null/);
-  assert.match(service, /orderEmailInboxStatusOr|emailDeliveryStatus:\s*"sending"/);
+  assert.match(service, /walletPurchaseReconciliationWhere/);
+  assert.match(service, /assignmentReconciliationWhere/);
+  assert.match(service, /topupReconciliationWhere/);
+  assert.match(service, /iccidPendingReconciliationWhere/);
+  assert.match(candidates, /iccidHash:\s*null/);
+  assert.match(candidates, /orderEmailInboxStatusOr/);
+  assert.match(candidates, /RECONCILIATION_STUCK_AGE_MS/);
+  assert.doesNotMatch(candidates, /AdminPackageAssignmentStatus\.READY/);
+  assert.doesNotMatch(
+    candidates,
+    /WalletTopupStatus\.AWAITING_PAYMENT|WalletTopupStatus\.PAYMENT_PENDING/
+  );
   assert.match(service, /isOrderEmailInboxMatch/);
   assert.match(service, /sending \(uncertain\)/);
   assert.match(service, /ORDER_EMAIL_NOT_CONFIGURED_LABEL|Installation email service is not configured/);
