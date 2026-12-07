@@ -1,8 +1,14 @@
 "use client";
 
-import { useId } from "react";
+import { useActionState, useEffect, useId, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { Check, X } from "lucide-react";
+import BrandPendingLabel from "@/app/components/loading/BrandPendingLabel";
 import type { OrderSupportTicketSummary } from "@/app/lib/support/orderSupportTicket";
+import {
+  replyOrderSupportTicketAction,
+  type ReplyOrderSupportTicketFormState,
+} from "@/app/lib/support/orderSupportTicketActions";
 import {
   buildOrderSupportProgressModel,
   isOrderSupportTicketTerminalStatus,
@@ -19,6 +25,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** Opens the Raise an issue form when the current ticket is terminal. */
   onRaiseNewTicket?: () => void;
+  /** CUSTOMER (retail) or PARTNER — drives reply server action. */
+  actor?: "CUSTOMER" | "PARTNER";
 };
 
 function shortOrderNumber(orderId: string): string {
@@ -59,6 +67,12 @@ function defaultResolutionMessage(status: string): string | null {
   }
 }
 
+function senderLabel(role: string): string {
+  if (role === "ADMIN") return "Support";
+  if (role === "PARTNER") return "You";
+  return "You";
+}
+
 export default function SupportTicketViewModal({
   ticket,
   orderId,
@@ -67,18 +81,50 @@ export default function SupportTicketViewModal({
   open,
   onOpenChange,
   onRaiseNewTicket,
+  actor = "CUSTOMER",
 }: Props) {
   const titleId = useId();
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [replyState, replyAction, replyPending] = useActionState(
+    replyOrderSupportTicketAction,
+    null as ReplyOrderSupportTicketFormState
+  );
+
+  useEffect(() => {
+    if (replyState?.ok) {
+      formRef.current?.reset();
+      router.refresh();
+    }
+  }, [replyState, router]);
+
   if (!open) return null;
 
   const progress = buildOrderSupportProgressModel(ticket.status);
   const canRaiseNew = isOrderSupportTicketTerminalStatus(ticket.status);
-  const resolutionText =
+  const thread =
+    ticket.messages.length > 0
+      ? ticket.messages
+      : [
+          {
+            id: "details",
+            senderRole: "CUSTOMER" as const,
+            body: ticket.details || "—",
+            createdAtLabel: ticket.createdAtLabel,
+            isAdmin: false,
+          },
+        ];
+  const latestAdmin = [...thread].reverse().find((m) => m.isAdmin);
+  const resolutionFallback =
     (ticket.adminResolutionNote ?? "").trim() ||
     defaultResolutionMessage(ticket.status);
-  const showResolution = Boolean(resolutionText);
+  const showResolutionFallback =
+    Boolean(resolutionFallback) &&
+    !latestAdmin &&
+    isOrderSupportTicketTerminalStatus(ticket.status);
   const displayPlan = planName || ticket.planName || "—";
   const displayIccid = iccid || ticket.iccid || "Not available";
+  const canReply = Boolean(ticket.canReply);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-3 backdrop-blur-sm sm:items-center">
@@ -179,24 +225,99 @@ export default function SupportTicketViewModal({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.1] bg-[#070D19] px-3 py-3 sm:px-4">
+          <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-              Submitted message
+              Conversation
             </p>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-200">
-              {ticket.details || "—"}
-            </p>
+            <div className="space-y-2">
+              {thread.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`rounded-2xl border px-3 py-3 sm:px-4 ${
+                    msg.isAdmin
+                      ? "border-teal-500/35 bg-teal-500/10"
+                      : "border-white/[0.1] bg-[#070D19]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p
+                      className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${
+                        msg.isAdmin ? "text-teal-300/90" : "text-slate-500"
+                      }`}
+                    >
+                      {senderLabel(msg.senderRole)}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      {msg.createdAtLabel}
+                    </p>
+                  </div>
+                  <p
+                    className={`mt-2 whitespace-pre-wrap text-sm leading-relaxed ${
+                      msg.isAdmin ? "text-teal-50" : "text-slate-200"
+                    }`}
+                  >
+                    {msg.body}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {showResolution ? (
+          {showResolutionFallback ? (
             <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-3 sm:px-4">
               <p className="text-xs font-semibold uppercase tracking-[0.08em] text-emerald-300/90">
                 Resolution
               </p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-emerald-50">
-                {resolutionText}
+                {resolutionFallback}
               </p>
             </div>
+          ) : null}
+
+          {canReply ? (
+            <form ref={formRef} action={replyAction} className="space-y-2">
+              <input type="hidden" name="ticketId" value={ticket.id} />
+              <input type="hidden" name="orderId" value={orderId || ticket.orderId} />
+              <input type="hidden" name="actor" value={actor} />
+              <label className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                Your reply
+                <textarea
+                  name="message"
+                  rows={3}
+                  disabled={replyPending}
+                  required
+                  maxLength={2000}
+                  placeholder={
+                    ticket.status === "INFO_REQUIRED"
+                      ? "Share the info our team requested…"
+                      : "Add a follow-up message…"
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070D19] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={replyPending}
+                aria-busy={replyPending || undefined}
+                className="inline-flex h-10 w-full items-center justify-center rounded-full bg-teal-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {replyPending ? (
+                  <BrandPendingLabel label="Sending…" />
+                ) : (
+                  "Send reply"
+                )}
+              </button>
+              {replyState?.ok ? (
+                <p className="text-xs text-emerald-300" role="status">
+                  {replyState.message}
+                </p>
+              ) : null}
+              {replyState && !replyState.ok ? (
+                <p className="text-xs text-rose-300" role="alert">
+                  {replyState.error}
+                </p>
+              ) : null}
+            </form>
           ) : null}
 
           <p className="text-center text-xs text-slate-500">

@@ -6,6 +6,7 @@ import "server-only";
 
 import {
   OrderSupportTicketActor,
+  OrderSupportTicketMessageSender,
   OrderSupportTicketStatus,
   OrderSupportTicketSubject,
   PartnerRefundRequestReason,
@@ -16,6 +17,7 @@ import {
 } from "@prisma/client";
 import { writeAuditLog } from "@/app/lib/auth/audit";
 import { prisma, withPrismaRetry } from "@/app/lib/db";
+import { sendSupportTicketAdminUpdateEmail } from "@/app/lib/email/supportTicketNotifications";
 import {
   executeAdminPartnerRefundRequest,
 } from "@/app/lib/partner/partnerRefundRequestExecution";
@@ -33,6 +35,11 @@ import {
   orderSupportStatusLabel,
   orderSupportSubjectLabel,
 } from "@/app/lib/support/orderSupportTicketConstants";
+import {
+  listOrderSupportTicketMessages,
+  parseAdminReplyTargetStatus,
+  type AdminReplyTargetStatus,
+} from "@/app/lib/support/orderSupportTicketMessages";
 
 const OPEN_SUPPORT_STATUSES: OrderSupportTicketStatus[] = [
   OrderSupportTicketStatus.OPEN,
@@ -171,6 +178,7 @@ export async function getAdminOrderSupportTicketDetail(ticketId: string) {
     },
   });
   if (!row) return null;
+  const messages = await listOrderSupportTicketMessages(row.id);
   return {
     ...row,
     subjectLabel: orderSupportSubjectLabel(row.subject),
@@ -183,7 +191,44 @@ export async function getAdminOrderSupportTicketDetail(ticketId: string) {
     createdAtLabel: formatWalletDateTime(row.createdAt),
     isOpen: isOrderSupportTicketOpenStatus(row.status),
     isRefundSubject: row.subject === OrderSupportTicketSubject.REFUND_REQUEST,
+    messages,
   };
+}
+
+async function notifySubmitterOfAdminUpdate(input: {
+  ticketId: string;
+  previousStatus: OrderSupportTicketStatus;
+  nextStatus: OrderSupportTicketStatus;
+  adminMessage: string | null;
+}) {
+  try {
+    const ticket = await prisma.orderSupportTicket.findUnique({
+      where: { id: input.ticketId },
+      include: {
+        submittedBy: { select: { email: true, name: true } },
+      },
+    });
+    if (!ticket) return;
+    await sendSupportTicketAdminUpdateEmail({
+      ticket: {
+        id: ticket.id,
+        orderId: ticket.orderId,
+        actorType: ticket.actorType,
+        subjectLabel: orderSupportSubjectLabel(ticket.subject),
+        status: ticket.status,
+        submitterEmail: ticket.submittedBy.email,
+        submitterName: ticket.submittedBy.name,
+      },
+      adminMessage: input.adminMessage,
+      previousStatus: input.previousStatus,
+      nextStatus: input.nextStatus,
+    });
+  } catch (error) {
+    console.error("support_ticket_admin_notify_failed", {
+      ticketId: input.ticketId,
+      name: error instanceof Error ? error.name : typeof error,
+    });
+  }
 }
 
 async function requireAdmin(adminUserId: string) {
@@ -228,16 +273,29 @@ export async function resolveOrderSupportTicket(input: {
     );
   }
 
+  const previousStatus = ticket.status;
   const updated = await withPrismaRetry(() =>
-    prisma.orderSupportTicket.update({
-      where: { id: ticket.id },
-      data: {
-        status: OrderSupportTicketStatus.RESOLVED,
-        adminResolutionNote: note,
-        reviewedByAdminId: input.adminUserId,
-        reviewedAt: new Date(),
-        openOrderKey: null,
-      },
+    prisma.$transaction(async (tx) => {
+      if (note) {
+        await tx.orderSupportTicketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderRole: OrderSupportTicketMessageSender.ADMIN,
+            senderUserId: input.adminUserId,
+            body: note,
+          },
+        });
+      }
+      return tx.orderSupportTicket.update({
+        where: { id: ticket.id },
+        data: {
+          status: OrderSupportTicketStatus.RESOLVED,
+          adminResolutionNote: note,
+          reviewedByAdminId: input.adminUserId,
+          reviewedAt: new Date(),
+          openOrderKey: null,
+        },
+      });
     })
   );
   await writeAuditLog({
@@ -247,8 +305,125 @@ export async function resolveOrderSupportTicket(input: {
     targetId: ticket.id,
     metadata: { orderId: ticket.orderId },
   }).catch(() => null);
+  await notifySubmitterOfAdminUpdate({
+    ticketId: ticket.id,
+    previousStatus,
+    nextStatus: OrderSupportTicketStatus.RESOLVED,
+    adminMessage: note,
+  });
   return updated;
 }
+
+/**
+ * Unified admin reply: append thread message + set OPEN / Needs Info / RESOLVED.
+ * Email is best-effort after the DB transaction commits.
+ */
+export async function adminReplyOrderSupportTicket(input: {
+  adminUserId: string;
+  ticketId: string;
+  message?: unknown;
+  status?: unknown;
+}) {
+  await requireAdmin(input.adminUserId);
+  const targetStatus = parseAdminReplyTargetStatus(input.status);
+  if (!targetStatus) {
+    throw new OrderSupportTicketAdminError(
+      "INVALID_STATE",
+      "Select OPEN, Needs Info, or Resolved."
+    );
+  }
+
+  const rawMessage = String(input.message ?? "").trim();
+  const note = rawMessage ? sanitizeNote(rawMessage) : null;
+  if (!note && targetStatus === "OPEN") {
+    throw new OrderSupportTicketAdminError(
+      "INVALID_NOTE",
+      "Add a reply message, or choose Needs Info / Resolved."
+    );
+  }
+
+  const ticket = await prisma.orderSupportTicket.findUnique({
+    where: { id: input.ticketId },
+  });
+  if (!ticket) {
+    throw new OrderSupportTicketAdminError("NOT_FOUND", "Ticket not found.");
+  }
+  if (!OPEN_SUPPORT_STATUSES.includes(ticket.status)) {
+    throw new OrderSupportTicketAdminError(
+      "INVALID_STATE",
+      "This ticket is already closed."
+    );
+  }
+  if (
+    targetStatus === "RESOLVED" &&
+    ticket.subject === OrderSupportTicketSubject.REFUND_REQUEST
+  ) {
+    throw new OrderSupportTicketAdminError(
+      "NOT_REFUND",
+      "Refund tickets must be Approved or Rejected — use Resolve only for non-refund issues."
+    );
+  }
+
+  const nextStatus =
+    targetStatus === "INFO_REQUIRED"
+      ? OrderSupportTicketStatus.INFO_REQUIRED
+      : targetStatus === "RESOLVED"
+        ? OrderSupportTicketStatus.RESOLVED
+        : OrderSupportTicketStatus.OPEN;
+  const previousStatus = ticket.status;
+
+  const updated = await withPrismaRetry(() =>
+    prisma.$transaction(async (tx) => {
+      if (note) {
+        await tx.orderSupportTicketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderRole: OrderSupportTicketMessageSender.ADMIN,
+            senderUserId: input.adminUserId,
+            body: note,
+          },
+        });
+      }
+      return tx.orderSupportTicket.update({
+        where: { id: ticket.id },
+        data: {
+          status: nextStatus,
+          ...(note ? { adminResolutionNote: note } : {}),
+          reviewedByAdminId: input.adminUserId,
+          reviewedAt: new Date(),
+          openOrderKey:
+            nextStatus === OrderSupportTicketStatus.RESOLVED
+              ? null
+              : ticket.openOrderKey ?? ticket.orderId,
+        },
+      });
+    })
+  );
+
+  await writeAuditLog({
+    actorUserId: input.adminUserId,
+    action: ORDER_SUPPORT_AUDIT.adminReply,
+    targetType: "OrderSupportTicket",
+    targetId: ticket.id,
+    metadata: {
+      orderId: ticket.orderId,
+      previousStatus,
+      nextStatus,
+      hasMessage: Boolean(note),
+    },
+  }).catch(() => null);
+
+  await notifySubmitterOfAdminUpdate({
+    ticketId: ticket.id,
+    previousStatus,
+    nextStatus,
+    adminMessage: note,
+  });
+
+  return updated;
+}
+
+export type { AdminReplyTargetStatus };
 
 export async function setOrderSupportTicketInReview(input: {
   adminUserId: string;
@@ -273,16 +448,29 @@ export async function setOrderSupportTicketInReview(input: {
     return ticket;
   }
 
+  const previousStatus = ticket.status;
   const updated = await withPrismaRetry(() =>
-    prisma.orderSupportTicket.update({
-      where: { id: ticket.id },
-      data: {
-        status: OrderSupportTicketStatus.IN_REVIEW,
-        ...(note ? { adminResolutionNote: note } : {}),
-        reviewedByAdminId: input.adminUserId,
-        reviewedAt: new Date(),
-        openOrderKey: ticket.openOrderKey ?? ticket.orderId,
-      },
+    prisma.$transaction(async (tx) => {
+      if (note) {
+        await tx.orderSupportTicketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderRole: OrderSupportTicketMessageSender.ADMIN,
+            senderUserId: input.adminUserId,
+            body: note,
+          },
+        });
+      }
+      return tx.orderSupportTicket.update({
+        where: { id: ticket.id },
+        data: {
+          status: OrderSupportTicketStatus.IN_REVIEW,
+          ...(note ? { adminResolutionNote: note } : {}),
+          reviewedByAdminId: input.adminUserId,
+          reviewedAt: new Date(),
+          openOrderKey: ticket.openOrderKey ?? ticket.orderId,
+        },
+      });
     })
   );
   await writeAuditLog({
@@ -292,6 +480,14 @@ export async function setOrderSupportTicketInReview(input: {
     targetId: ticket.id,
     metadata: { orderId: ticket.orderId },
   }).catch(() => null);
+  if (note) {
+    await notifySubmitterOfAdminUpdate({
+      ticketId: ticket.id,
+      previousStatus,
+      nextStatus: OrderSupportTicketStatus.IN_REVIEW,
+      adminMessage: note,
+    });
+  }
   return updated;
 }
 
@@ -315,16 +511,29 @@ export async function setOrderSupportTicketInfoRequired(input: {
     );
   }
 
+  const previousStatus = ticket.status;
   const updated = await withPrismaRetry(() =>
-    prisma.orderSupportTicket.update({
-      where: { id: ticket.id },
-      data: {
-        status: OrderSupportTicketStatus.INFO_REQUIRED,
-        ...(note ? { adminResolutionNote: note } : {}),
-        reviewedByAdminId: input.adminUserId,
-        reviewedAt: new Date(),
-        openOrderKey: ticket.openOrderKey ?? ticket.orderId,
-      },
+    prisma.$transaction(async (tx) => {
+      if (note) {
+        await tx.orderSupportTicketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderRole: OrderSupportTicketMessageSender.ADMIN,
+            senderUserId: input.adminUserId,
+            body: note,
+          },
+        });
+      }
+      return tx.orderSupportTicket.update({
+        where: { id: ticket.id },
+        data: {
+          status: OrderSupportTicketStatus.INFO_REQUIRED,
+          ...(note ? { adminResolutionNote: note } : {}),
+          reviewedByAdminId: input.adminUserId,
+          reviewedAt: new Date(),
+          openOrderKey: ticket.openOrderKey ?? ticket.orderId,
+        },
+      });
     })
   );
   await writeAuditLog({
@@ -334,6 +543,12 @@ export async function setOrderSupportTicketInfoRequired(input: {
     targetId: ticket.id,
     metadata: { orderId: ticket.orderId },
   }).catch(() => null);
+  await notifySubmitterOfAdminUpdate({
+    ticketId: ticket.id,
+    previousStatus,
+    nextStatus: OrderSupportTicketStatus.INFO_REQUIRED,
+    adminMessage: note,
+  });
   return updated;
 }
 
@@ -357,16 +572,29 @@ export async function rejectOrderSupportTicket(input: {
     );
   }
 
+  const previousStatus = ticket.status;
   const updated = await withPrismaRetry(() =>
-    prisma.orderSupportTicket.update({
-      where: { id: ticket.id },
-      data: {
-        status: OrderSupportTicketStatus.REJECTED,
-        adminResolutionNote: note,
-        reviewedByAdminId: input.adminUserId,
-        reviewedAt: new Date(),
-        openOrderKey: null,
-      },
+    prisma.$transaction(async (tx) => {
+      if (note) {
+        await tx.orderSupportTicketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderRole: OrderSupportTicketMessageSender.ADMIN,
+            senderUserId: input.adminUserId,
+            body: note,
+          },
+        });
+      }
+      return tx.orderSupportTicket.update({
+        where: { id: ticket.id },
+        data: {
+          status: OrderSupportTicketStatus.REJECTED,
+          adminResolutionNote: note,
+          reviewedByAdminId: input.adminUserId,
+          reviewedAt: new Date(),
+          openOrderKey: null,
+        },
+      });
     })
   );
   await writeAuditLog({
@@ -376,6 +604,12 @@ export async function rejectOrderSupportTicket(input: {
     targetId: ticket.id,
     metadata: { orderId: ticket.orderId, subject: ticket.subject },
   }).catch(() => null);
+  await notifySubmitterOfAdminUpdate({
+    ticketId: ticket.id,
+    previousStatus,
+    nextStatus: OrderSupportTicketStatus.REJECTED,
+    adminMessage: note,
+  });
   return updated;
 }
 
@@ -479,17 +713,29 @@ export async function approveOrderSupportTicketRefund(input: {
       });
 
       await withPrismaRetry(() =>
-        prisma.orderSupportTicket.update({
-          where: { id: ticket.id },
-          data: {
-            status: OrderSupportTicketStatus.REFUNDED,
-            adminResolutionNote: note,
-            reviewedByAdminId: input.adminUserId,
-            reviewedAt: new Date(),
-            openOrderKey: null,
-            partnerRefundRequestId: requestId,
-            executedRefundTransactionId: executed.refundTransactionId,
-          },
+        prisma.$transaction(async (tx) => {
+          if (note) {
+            await tx.orderSupportTicketMessage.create({
+              data: {
+                ticketId: ticket.id,
+                senderRole: OrderSupportTicketMessageSender.ADMIN,
+                senderUserId: input.adminUserId,
+                body: note,
+              },
+            });
+          }
+          return tx.orderSupportTicket.update({
+            where: { id: ticket.id },
+            data: {
+              status: OrderSupportTicketStatus.REFUNDED,
+              adminResolutionNote: note,
+              reviewedByAdminId: input.adminUserId,
+              reviewedAt: new Date(),
+              openOrderKey: null,
+              partnerRefundRequestId: requestId,
+              executedRefundTransactionId: executed.refundTransactionId,
+            },
+          });
         })
       );
 
@@ -505,6 +751,13 @@ export async function approveOrderSupportTicketRefund(input: {
           idempotent: executed.idempotent,
         },
       }).catch(() => null);
+
+      await notifySubmitterOfAdminUpdate({
+        ticketId: ticket.id,
+        previousStatus: ticket.status,
+        nextStatus: OrderSupportTicketStatus.REFUNDED,
+        adminMessage: note,
+      });
 
       return {
         ticketId: ticket.id,
@@ -573,17 +826,29 @@ export async function approveOrderSupportTicketRefund(input: {
     });
 
     await withPrismaRetry(() =>
-      prisma.orderSupportTicket.update({
-        where: { id: ticket.id },
-        data: {
-          status: OrderSupportTicketStatus.REFUNDED,
-          adminResolutionNote: note,
-          reviewedByAdminId: input.adminUserId,
-          reviewedAt: new Date(),
-          openOrderKey: null,
-          customerRefundRequestId: requestId,
-          executedRefundTransactionId: executed.refundTransactionId,
-        },
+      prisma.$transaction(async (tx) => {
+        if (note) {
+          await tx.orderSupportTicketMessage.create({
+            data: {
+              ticketId: ticket.id,
+              senderRole: OrderSupportTicketMessageSender.ADMIN,
+              senderUserId: input.adminUserId,
+              body: note,
+            },
+          });
+        }
+        return tx.orderSupportTicket.update({
+          where: { id: ticket.id },
+          data: {
+            status: OrderSupportTicketStatus.REFUNDED,
+            adminResolutionNote: note,
+            reviewedByAdminId: input.adminUserId,
+            reviewedAt: new Date(),
+            openOrderKey: null,
+            customerRefundRequestId: requestId,
+            executedRefundTransactionId: executed.refundTransactionId,
+          },
+        });
       })
     );
 
@@ -599,6 +864,13 @@ export async function approveOrderSupportTicketRefund(input: {
         idempotent: executed.idempotent,
       },
     }).catch(() => null);
+
+    await notifySubmitterOfAdminUpdate({
+      ticketId: ticket.id,
+      previousStatus: ticket.status,
+      nextStatus: OrderSupportTicketStatus.REFUNDED,
+      adminMessage: note,
+    });
 
     return {
       ticketId: ticket.id,

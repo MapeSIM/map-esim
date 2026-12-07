@@ -6,6 +6,7 @@ import {
   createCustomerOrderSupportTicket,
   createPartnerOrderSupportTicket,
   OrderSupportTicketError,
+  replyToOrderSupportTicket,
 } from "@/app/lib/support/orderSupportTicket";
 
 export type CreateOrderSupportTicketFormState =
@@ -91,6 +92,67 @@ export async function createOrderSupportTicketAction(
     return {
       ok: false,
       error: "Unable to submit the support ticket right now.",
+    };
+  }
+}
+
+export type ReplyOrderSupportTicketFormState =
+  | null
+  | { ok: true; message: string }
+  | { ok: false; error: string };
+
+export async function replyOrderSupportTicketAction(
+  _prev: ReplyOrderSupportTicketFormState,
+  formData: FormData
+): Promise<ReplyOrderSupportTicketFormState> {
+  const ticketId = String(formData.get("ticketId") ?? "").trim();
+  const orderId = String(formData.get("orderId") ?? "").trim();
+  const actor = String(formData.get("actor") ?? "").trim().toUpperCase();
+  const message = formData.get("message");
+
+  try {
+    if (actor === "PARTNER") {
+      const user = await requireRole("PARTNER");
+      await replyToOrderSupportTicket({
+        userId: user.id,
+        role: user.role,
+        ticketId,
+        message,
+      });
+      revalidatePath("/partner/orders");
+      if (orderId) {
+        revalidatePath(`/partner/orders/${encodeURIComponent(orderId)}`);
+      }
+      revalidatePath("/admin/support-tickets");
+      if (ticketId) {
+        revalidatePath(`/admin/support-tickets/${ticketId}`);
+      }
+      return { ok: true, message: "Reply sent. Our team has been notified." };
+    }
+
+    const user = await requireRole("CUSTOMER");
+    await replyToOrderSupportTicket({
+      userId: user.id,
+      role: user.role,
+      ticketId,
+      message,
+    });
+    revalidatePath("/account/orders");
+    if (orderId) {
+      revalidatePath(`/account/orders/${encodeURIComponent(orderId)}`);
+    }
+    revalidatePath("/admin/support-tickets");
+    if (ticketId) {
+      revalidatePath(`/admin/support-tickets/${ticketId}`);
+    }
+    return { ok: true, message: "Reply sent. Our team has been notified." };
+  } catch (error) {
+    if (error instanceof OrderSupportTicketError) {
+      return { ok: false, error: error.message };
+    }
+    return {
+      ok: false,
+      error: "Unable to post your reply right now.",
     };
   }
 }

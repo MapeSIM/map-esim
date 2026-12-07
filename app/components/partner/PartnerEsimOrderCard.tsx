@@ -207,6 +207,7 @@ export default function PartnerEsimOrderCard({
                 open={viewTicketOpen}
                 onOpenChange={setViewTicketOpen}
                 onRaiseNewTicket={() => setRaiseIssueOpen(true)}
+                actor="PARTNER"
               />
             ) : null}
             <RaiseIssueModal

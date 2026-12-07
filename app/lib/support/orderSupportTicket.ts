@@ -6,6 +6,7 @@ import "server-only";
 
 import {
   OrderSupportTicketActor,
+  OrderSupportTicketMessageSender,
   OrderSupportTicketStatus,
   OrderSupportTicketSubject,
   PartnerEsimPurchaseStatus,
@@ -18,6 +19,7 @@ import {
   prisma,
   withPrismaRetry,
 } from "@/app/lib/db";
+import { sendSupportTicketSubmitterReplyAdminAlert } from "@/app/lib/email/supportTicketNotifications";
 import { resolveOrderIccidPlaintext } from "@/app/lib/orders/orderIccidResolve";
 import { requireActivePartnerActor } from "@/app/lib/partner/partnerAccess";
 import {
@@ -28,6 +30,12 @@ import {
   orderSupportStatusLabel,
   orderSupportSubjectLabel,
 } from "@/app/lib/support/orderSupportTicketConstants";
+import {
+  listOrderSupportTicketMessages,
+  sanitizeSupportTicketMessageBody,
+  submitterMessageSenderRole,
+  type SupportTicketMessageView,
+} from "@/app/lib/support/orderSupportTicketMessages";
 import { formatWalletDateTime } from "@/app/lib/wallet/display";
 
 export class OrderSupportTicketError extends Error {
@@ -37,7 +45,10 @@ export class OrderSupportTicketError extends Error {
     | "ORDER_UNAVAILABLE"
     | "INVALID_SUBJECT"
     | "INVALID_DETAILS"
-    | "ALREADY_OPEN";
+    | "INVALID_MESSAGE"
+    | "ALREADY_OPEN"
+    | "INVALID_STATE"
+    | "NOT_FOUND";
 
   constructor(code: OrderSupportTicketError["code"], message: string) {
     super(message);
@@ -84,19 +95,35 @@ export type OrderSupportTicketSummary = {
   adminResolutionNote: string | null;
   isOpen: boolean;
   isRefundSubject: boolean;
+  /** True when the submitter may post a follow-up reply. */
+  canReply: boolean;
+  messages: SupportTicketMessageView[];
 };
 
-export function toOrderSupportTicketSummary(row: {
-  id: string;
-  orderId: string;
-  subject: OrderSupportTicketSubject;
-  status: OrderSupportTicketStatus;
-  createdAt: Date;
-  details: string;
-  planName: string | null;
-  iccid: string | null;
-  adminResolutionNote: string | null;
-}): OrderSupportTicketSummary {
+function canSubmitterReply(status: OrderSupportTicketStatus): boolean {
+  return (
+    status === OrderSupportTicketStatus.OPEN ||
+    status === OrderSupportTicketStatus.PENDING_REVIEW ||
+    status === OrderSupportTicketStatus.IN_REVIEW ||
+    status === OrderSupportTicketStatus.INFO_REQUIRED ||
+    status === OrderSupportTicketStatus.RESOLVED
+  );
+}
+
+export function toOrderSupportTicketSummary(
+  row: {
+    id: string;
+    orderId: string;
+    subject: OrderSupportTicketSubject;
+    status: OrderSupportTicketStatus;
+    createdAt: Date;
+    details: string;
+    planName: string | null;
+    iccid: string | null;
+    adminResolutionNote: string | null;
+  },
+  messages: SupportTicketMessageView[] = []
+): OrderSupportTicketSummary {
   const isOpen = isOrderSupportTicketOpenStatus(row.status);
   return {
     id: row.id,
@@ -112,6 +139,8 @@ export function toOrderSupportTicketSummary(row: {
     adminResolutionNote: row.adminResolutionNote,
     isOpen,
     isRefundSubject: row.subject === OrderSupportTicketSubject.REFUND_REQUEST,
+    canReply: canSubmitterReply(row.status),
+    messages,
   };
 }
 
@@ -187,10 +216,11 @@ export async function createCustomerOrderSupportTicket(input: {
         },
       });
       if (existing) {
+        const messages = await listOrderSupportTicketMessages(existing.id);
         return {
           ticketId: existing.id,
           duplicate: true,
-          summary: toOrderSupportTicketSummary(existing),
+          summary: toOrderSupportTicketSummary(existing, messages),
         };
       }
 
@@ -204,19 +234,30 @@ export async function createCustomerOrderSupportTicket(input: {
         : OrderSupportTicketStatus.OPEN;
 
       try {
-        const created = await prisma.orderSupportTicket.create({
-          data: {
-            actorType: OrderSupportTicketActor.CUSTOMER,
-            subject,
-            status,
-            orderId,
-            submittedByUserId: input.customerUserId,
-            planName: order.planName,
-            iccid,
-            details,
-            refundAmountCents,
-            openOrderKey: orderId,
-          },
+        const created = await prisma.$transaction(async (tx) => {
+          const ticket = await tx.orderSupportTicket.create({
+            data: {
+              actorType: OrderSupportTicketActor.CUSTOMER,
+              subject,
+              status,
+              orderId,
+              submittedByUserId: input.customerUserId,
+              planName: order.planName,
+              iccid,
+              details,
+              refundAmountCents,
+              openOrderKey: orderId,
+            },
+          });
+          await tx.orderSupportTicketMessage.create({
+            data: {
+              ticketId: ticket.id,
+              senderRole: OrderSupportTicketMessageSender.CUSTOMER,
+              senderUserId: input.customerUserId,
+              body: details,
+            },
+          });
+          return ticket;
         });
         await writeAuditLog({
           actorUserId: input.customerUserId,
@@ -232,7 +273,15 @@ export async function createCustomerOrderSupportTicket(input: {
         return {
           ticketId: created.id,
           duplicate: false,
-          summary: toOrderSupportTicketSummary(created),
+          summary: toOrderSupportTicketSummary(created, [
+            {
+              id: "initial",
+              senderRole: OrderSupportTicketMessageSender.CUSTOMER,
+              body: details,
+              createdAtLabel: formatWalletDateTime(created.createdAt),
+              isAdmin: false,
+            },
+          ]),
         };
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -250,10 +299,11 @@ export async function createCustomerOrderSupportTicket(input: {
             },
           });
           if (again) {
+            const messages = await listOrderSupportTicketMessages(again.id);
             return {
               ticketId: again.id,
               duplicate: true,
-              summary: toOrderSupportTicketSummary(again),
+              summary: toOrderSupportTicketSummary(again, messages),
             };
           }
         }
@@ -322,6 +372,9 @@ export async function createPartnerOrderSupportTicket(input: {
           "This Partner order is unavailable for a support ticket."
         );
       }
+      const partnerOrder = purchase.order;
+      const planNameSnapshot =
+        purchase.planName || partnerOrder.planName;
 
       const existing = await prisma.orderSupportTicket.findFirst({
         where: {
@@ -337,10 +390,11 @@ export async function createPartnerOrderSupportTicket(input: {
         },
       });
       if (existing) {
+        const messages = await listOrderSupportTicketMessages(existing.id);
         return {
           ticketId: existing.id,
           duplicate: true,
-          summary: toOrderSupportTicketSummary(existing),
+          summary: toOrderSupportTicketSummary(existing, messages),
         };
       }
 
@@ -355,20 +409,31 @@ export async function createPartnerOrderSupportTicket(input: {
         : OrderSupportTicketStatus.OPEN;
 
       try {
-        const created = await prisma.orderSupportTicket.create({
-          data: {
-            actorType: OrderSupportTicketActor.PARTNER,
-            subject,
-            status,
-            orderId,
-            submittedByUserId: input.partnerUserId,
-            partnerId: actor.partnerId,
-            planName: purchase.planName || purchase.order.planName,
-            iccid,
-            details,
-            refundAmountCents,
-            openOrderKey: orderId,
-          },
+        const created = await prisma.$transaction(async (tx) => {
+          const ticket = await tx.orderSupportTicket.create({
+            data: {
+              actorType: OrderSupportTicketActor.PARTNER,
+              subject,
+              status,
+              orderId,
+              submittedByUserId: input.partnerUserId,
+              partnerId: actor.partnerId,
+              planName: planNameSnapshot,
+              iccid,
+              details,
+              refundAmountCents,
+              openOrderKey: orderId,
+            },
+          });
+          await tx.orderSupportTicketMessage.create({
+            data: {
+              ticketId: ticket.id,
+              senderRole: OrderSupportTicketMessageSender.PARTNER,
+              senderUserId: input.partnerUserId,
+              body: details,
+            },
+          });
+          return ticket;
         });
         await writeAuditLog({
           actorUserId: input.partnerUserId,
@@ -385,7 +450,15 @@ export async function createPartnerOrderSupportTicket(input: {
         return {
           ticketId: created.id,
           duplicate: false,
-          summary: toOrderSupportTicketSummary(created),
+          summary: toOrderSupportTicketSummary(created, [
+            {
+              id: "initial",
+              senderRole: OrderSupportTicketMessageSender.PARTNER,
+              body: details,
+              createdAtLabel: formatWalletDateTime(created.createdAt),
+              isAdmin: false,
+            },
+          ]),
         };
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -403,10 +476,11 @@ export async function createPartnerOrderSupportTicket(input: {
             },
           });
           if (again) {
+            const messages = await listOrderSupportTicketMessages(again.id);
             return {
               ticketId: again.id,
               duplicate: true,
-              summary: toOrderSupportTicketSummary(again),
+              summary: toOrderSupportTicketSummary(again, messages),
             };
           }
         }
@@ -434,7 +508,9 @@ export async function getLatestOrderSupportTicketForOrder(
     where: { orderId },
     orderBy: { createdAt: "desc" },
   });
-  return row ? toOrderSupportTicketSummary(row) : null;
+  if (!row) return null;
+  const messages = await listOrderSupportTicketMessages(row.id);
+  return toOrderSupportTicketSummary(row, messages);
 }
 
 /** Latest ticket per orderId (one query). */
@@ -448,11 +524,184 @@ export async function mapLatestOrderSupportTicketsByOrderIds(
     orderBy: { createdAt: "desc" },
   });
   const out: Record<string, OrderSupportTicketSummary> = {};
+  const latestIds: string[] = [];
   for (const row of rows) {
     if (out[row.orderId]) continue;
     out[row.orderId] = toOrderSupportTicketSummary(row);
+    latestIds.push(row.id);
+  }
+  if (latestIds.length === 0) return out;
+
+  const messageRows = await prisma.orderSupportTicketMessage.findMany({
+    where: { ticketId: { in: latestIds } },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      ticketId: true,
+      senderRole: true,
+      body: true,
+      createdAt: true,
+    },
+  });
+  const byTicket = new Map<string, SupportTicketMessageView[]>();
+  for (const row of messageRows) {
+    const list = byTicket.get(row.ticketId) ?? [];
+    list.push({
+      id: row.id,
+      senderRole: row.senderRole,
+      body: row.body,
+      createdAtLabel: formatWalletDateTime(row.createdAt),
+      isAdmin: row.senderRole === OrderSupportTicketMessageSender.ADMIN,
+    });
+    byTicket.set(row.ticketId, list);
+  }
+  for (const summary of Object.values(out)) {
+    summary.messages = byTicket.get(summary.id) ?? [];
   }
   return out;
+}
+
+/**
+ * Customer/partner follow-up reply. Reopens INFO_REQUIRED / RESOLVED → OPEN.
+ * Admin alert email is best-effort after commit.
+ */
+export async function replyToOrderSupportTicket(input: {
+  userId: string;
+  role: Role;
+  ticketId: string;
+  message: unknown;
+}): Promise<OrderSupportTicketSummary> {
+  let body: string;
+  try {
+    body = sanitizeSupportTicketMessageBody(input.message);
+  } catch (error) {
+    throw new OrderSupportTicketError(
+      "INVALID_MESSAGE",
+      error instanceof Error ? error.message : "Message cannot be empty."
+    );
+  }
+
+  const ticket = await prisma.orderSupportTicket.findUnique({
+    where: { id: input.ticketId },
+    include: {
+      submittedBy: { select: { email: true, name: true } },
+    },
+  });
+  if (!ticket) {
+    throw new OrderSupportTicketError("NOT_FOUND", "Ticket not found.");
+  }
+  if (ticket.submittedByUserId !== input.userId) {
+    throw new OrderSupportTicketError("FORBIDDEN", "Access denied.");
+  }
+  if (!canSubmitterReply(ticket.status)) {
+    throw new OrderSupportTicketError(
+      "INVALID_STATE",
+      "This ticket is closed and cannot accept replies."
+    );
+  }
+
+  const expectedActor =
+    input.role === Role.PARTNER
+      ? OrderSupportTicketActor.PARTNER
+      : OrderSupportTicketActor.CUSTOMER;
+  if (ticket.actorType !== expectedActor) {
+    throw new OrderSupportTicketError("FORBIDDEN", "Access denied.");
+  }
+
+  await assertUserCanAccessOrderForSupport({
+    userId: input.userId,
+    role: input.role,
+    orderId: ticket.orderId,
+  });
+
+  const senderRole = submitterMessageSenderRole(ticket.actorType);
+  const shouldReopen =
+    ticket.status === OrderSupportTicketStatus.INFO_REQUIRED ||
+    ticket.status === OrderSupportTicketStatus.RESOLVED;
+  const nextStatus = shouldReopen
+    ? OrderSupportTicketStatus.OPEN
+    : ticket.status;
+
+  try {
+    const updated = await withPrismaRetry(() =>
+      prisma.$transaction(async (tx) => {
+        await tx.orderSupportTicketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderRole,
+            senderUserId: input.userId,
+            body,
+          },
+        });
+        return tx.orderSupportTicket.update({
+          where: { id: ticket.id },
+          data: {
+            status: nextStatus,
+            openOrderKey:
+              nextStatus === OrderSupportTicketStatus.OPEN ||
+              nextStatus === OrderSupportTicketStatus.PENDING_REVIEW ||
+              nextStatus === OrderSupportTicketStatus.IN_REVIEW ||
+              nextStatus === OrderSupportTicketStatus.INFO_REQUIRED
+                ? ticket.openOrderKey ?? ticket.orderId
+                : ticket.openOrderKey,
+          },
+        });
+      })
+    );
+
+    await writeAuditLog({
+      actorUserId: input.userId,
+      action: ORDER_SUPPORT_AUDIT.submitterReply,
+      targetType: "OrderSupportTicket",
+      targetId: ticket.id,
+      metadata: {
+        orderId: ticket.orderId,
+        previousStatus: ticket.status,
+        nextStatus,
+      },
+    }).catch(() => null);
+
+    try {
+      await sendSupportTicketSubmitterReplyAdminAlert({
+        ticket: {
+          id: updated.id,
+          orderId: updated.orderId,
+          actorType: updated.actorType,
+          subjectLabel: orderSupportSubjectLabel(updated.subject),
+          status: updated.status,
+          submitterEmail: ticket.submittedBy.email,
+          submitterName: ticket.submittedBy.name,
+        },
+        replyBody: body,
+        senderLabel:
+          ticket.actorType === "PARTNER"
+            ? ticket.submittedBy.name || ticket.submittedBy.email || "Partner"
+            : ticket.submittedBy.name ||
+              ticket.submittedBy.email ||
+              "Customer",
+      });
+    } catch (error) {
+      console.error("support_ticket_submitter_reply_alert_wrap_failed", {
+        ticketId: ticket.id,
+        name: error instanceof Error ? error.name : typeof error,
+      });
+    }
+
+    const messages = await listOrderSupportTicketMessages(updated.id);
+    return toOrderSupportTicketSummary(updated, messages);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new OrderSupportTicketError(
+        "ALREADY_OPEN",
+        "Another open ticket already exists for this order."
+      );
+    }
+    if (error instanceof OrderSupportTicketError) throw error;
+    throw new OrderSupportTicketError(
+      "UNAVAILABLE",
+      "Unable to post your reply right now."
+    );
+  }
 }
 
 export async function assertUserCanAccessOrderForSupport(options: {

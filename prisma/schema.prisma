@@ -323,6 +323,13 @@ enum OrderSupportTicketActor {
   PARTNER
 }
 
+/// Thread participants for OrderSupportTicketMessage.
+enum OrderSupportTicketMessageSender {
+  CUSTOMER
+  PARTNER
+  ADMIN
+}
+
 /// Allowlisted runtime pause switches only (Admin Operations Part A2).
 /// Never stores secrets, arbitrary JSON, or customer data.
 enum OperationalControlKey {
@@ -1642,6 +1649,7 @@ model OrderSupportTicket {
   submittedBy                 User                       @relation("OrderSupportTicketSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
   partner                     PartnerProfile?            @relation(fields: [partnerId], references: [id], onDelete: SetNull)
   reviewedByAdmin             User?                      @relation("OrderSupportTicketReviewedBy", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+  messages                    OrderSupportTicketMessage[]
 
   @@index([orderId])
   @@index([submittedByUserId])
@@ -1652,6 +1660,20 @@ model OrderSupportTicket {
   @@index([createdAt])
   @@index([status, createdAt])
   @@index([actorType, status])
+}
+
+/// Full support conversation history (admin ↔ customer/partner).
+model OrderSupportTicketMessage {
+  id           String                           @id @default(cuid())
+  ticketId     String
+  senderRole   OrderSupportTicketMessageSender
+  senderUserId String?
+  body         String
+  createdAt    DateTime                         @default(now())
+  ticket       OrderSupportTicket               @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@index([senderRole])
 }
 
 /// Customer-initiated refund request for admin review + MAP Wallet credit execution.

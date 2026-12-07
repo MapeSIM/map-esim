@@ -94,7 +94,7 @@ export function orderSupportStatusLabel(
     case "IN_REVIEW":
       return "In Review";
     case "INFO_REQUIRED":
-      return "Info Required";
+      return "Needs Info";
     case "RESOLVED":
       return "Resolved";
     case "REJECTED":
@@ -117,7 +117,7 @@ export function orderSupportTicketPillLabel(
     case "IN_REVIEW":
       return "Ticket: In Review";
     case "INFO_REQUIRED":
-      return "Ticket: Info Required";
+      return "Ticket: Needs Info";
     case "RESOLVED":
     case "REFUNDED":
       return "Ticket: Resolved";
@@ -199,7 +199,7 @@ export function buildOrderSupportProgressModel(
       break;
     case "INFO_REQUIRED":
       activeIndex = 2;
-      subtitle = "Additional information is required.";
+      subtitle = "Additional information is needed — please reply on this ticket.";
       break;
     case "RESOLVED":
       activeIndex = 3;
@@ -221,7 +221,7 @@ export function buildOrderSupportProgressModel(
   const labels: Array<{ id: OrderSupportProgressStepId; label: string }> = [
     { id: "pending", label: "Pending" },
     { id: "in_review", label: "In Review" },
-    { id: "info_required", label: "Info Required" },
+    { id: "info_required", label: "Needs Info" },
     { id: "terminal", label: terminalLabel },
   ];
 
@@ -251,4 +251,6 @@ export const ORDER_SUPPORT_AUDIT = {
   approveRefund: "order_support_ticket.approve_refund",
   setInReview: "order_support_ticket.set_in_review",
   setInfoRequired: "order_support_ticket.set_info_required",
+  adminReply: "order_support_ticket.admin_reply",
+  submitterReply: "order_support_ticket.submitter_reply",
 } as const;

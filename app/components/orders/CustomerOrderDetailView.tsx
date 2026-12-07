@@ -143,6 +143,7 @@ export default function CustomerOrderDetailView({
                 open={viewTicketOpen}
                 onOpenChange={setViewTicketOpen}
                 onRaiseNewTicket={() => setRaiseIssueOpen(true)}
+                actor="CUSTOMER"
               />
             ) : null}
             <RaiseIssueModal

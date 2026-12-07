@@ -87,20 +87,48 @@ export default async function AdminSupportTicketDetailPage({
         </dl>
         <div className="mt-4">
           <p className="text-xs font-semibold uppercase text-[var(--text-soft)]">
-            Details
+            Original details
           </p>
           <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--heading)]">
             {ticket.details}
           </p>
         </div>
-        {ticket.adminResolutionNote ? (
-          <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm">
-            <p className="text-xs font-semibold uppercase text-[var(--text-soft)]">
-              Admin notes
-            </p>
-            <p className="mt-1">{ticket.adminResolutionNote}</p>
-          </div>
-        ) : null}
+      </section>
+
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5">
+        <h2 className="text-sm font-semibold text-[var(--heading)]">
+          Conversation
+        </h2>
+        <div className="mt-3 space-y-3">
+          {ticket.messages.length === 0 ? (
+            <p className="text-sm text-[var(--text-muted)]">No messages yet.</p>
+          ) : (
+            ticket.messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`rounded-xl border px-3 py-2.5 text-sm ${
+                  msg.isAdmin
+                    ? "border-teal-500/30 bg-teal-500/10"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-soft)]">
+                    {msg.isAdmin
+                      ? "Admin"
+                      : ticket.actorLabel}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-soft)]">
+                    {msg.createdAtLabel}
+                  </p>
+                </div>
+                <p className="mt-1.5 whitespace-pre-wrap text-[var(--heading)]">
+                  {msg.body}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
       </section>
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-5">
@@ -112,6 +140,7 @@ export default async function AdminSupportTicketDetailPage({
             ticketId={ticket.id}
             isOpen={ticket.isOpen}
             isRefundSubject={ticket.isRefundSubject}
+            currentStatus={ticket.status}
           />
         </div>
       </section>

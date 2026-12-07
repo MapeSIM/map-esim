@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/app/lib/auth/session";
 import {
+  adminReplyOrderSupportTicket,
   approveOrderSupportTicketRefund,
   OrderSupportTicketAdminError,
   rejectOrderSupportTicket,
@@ -148,7 +149,7 @@ export async function adminSetSupportTicketInfoRequiredAction(
     revalidatePath(`/admin/support-tickets/${ticketId}`);
     revalidatePath("/partner/orders");
     revalidatePath("/account/orders");
-    return { ok: true, message: "Ticket marked Info Required." };
+    return { ok: true, message: "Ticket marked Needs Info." };
   } catch (error) {
     return {
       ok: false,
@@ -156,6 +157,38 @@ export async function adminSetSupportTicketInfoRequiredAction(
         error instanceof OrderSupportTicketAdminError
           ? error.message
           : "Unable to update ticket.",
+    };
+  }
+}
+
+export async function adminReplySupportTicketAction(
+  _prev: AdminSupportTicketFormState,
+  formData: FormData
+): Promise<AdminSupportTicketFormState> {
+  const admin = await requireRole("ADMIN");
+  const ticketId = String(formData.get("ticketId") ?? "").trim();
+  try {
+    await adminReplyOrderSupportTicket({
+      adminUserId: admin.id,
+      ticketId,
+      message: formData.get("message"),
+      status: formData.get("status"),
+    });
+    revalidatePath("/admin/support-tickets");
+    revalidatePath(`/admin/support-tickets/${ticketId}`);
+    revalidatePath("/partner/orders");
+    revalidatePath("/account/orders");
+    return {
+      ok: true,
+      message: "Reply saved and ticket updated. Notification email attempted.",
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof OrderSupportTicketAdminError
+          ? error.message
+          : "Unable to send reply.",
     };
   }
 }
