@@ -105,7 +105,11 @@ function main() {
   );
   assert.equal(emailCampaignAudienceLabel("ACTIVE_CUSTOMERS"), "Active customers");
   assert.match(EMAIL_CAMPAIGN_AUDIENCE_HELP.ALL_CUSTOMERS, /valid email/);
-  assert.match(EMAIL_CAMPAIGN_AUDIENCE_HELP.PURCHASED_CUSTOMERS, /completed purchase/);
+  assert.match(
+    EMAIL_CAMPAIGN_AUDIENCE_HELP.PURCHASED_CUSTOMERS,
+    /Retail mapesim\.com customers with at least one completed/
+  );
+  assert.match(EMAIL_CAMPAIGN_AUDIENCE_HELP.PURCHASED_CUSTOMERS, /excludes partner/);
   assert.match(EMAIL_CAMPAIGN_AUDIENCE_HELP.ACTIVE_CUSTOMERS, /not blocked/);
   assert.equal(EMAIL_CAMPAIGN_CONFIRM_PHRASE, "SEND CUSTOMER CAMPAIGN");
   assert.equal(EMAIL_CAMPAIGN_RESEND_FAILED_PHRASE, "RESEND FAILED EMAILS");
@@ -260,6 +264,7 @@ function main() {
     "FEATURE_UPDATE",
     "WELCOME",
     "MAINTENANCE_ALERT",
+    "GOOGLE_REVIEW_REQUEST",
     "CLASSIC",
   ]);
   assert.deepEqual([...EMAIL_CAMPAIGN_SELECTABLE_TEMPLATES], [
@@ -271,10 +276,15 @@ function main() {
     "FEATURE_UPDATE",
     "WELCOME",
     "MAINTENANCE_ALERT",
+    "GOOGLE_REVIEW_REQUEST",
   ]);
   assert.equal(parseEmailCampaignTemplateKey(""), "CLASSIC");
   assert.equal(parseEmailCampaignTemplateKey("offer"), "OFFER");
   assert.equal(parseEmailCampaignTemplateKey("welcome"), "WELCOME");
+  assert.equal(
+    parseEmailCampaignTemplateKey("google_review_request"),
+    "GOOGLE_REVIEW_REQUEST"
+  );
   assert.equal(parseEmailCampaignTemplateKey("unknown"), "CLASSIC");
   assert.equal(
     emailCampaignTemplateLabel("ANNOUNCEMENT"),
@@ -292,6 +302,10 @@ function main() {
   assert.equal(
     emailCampaignTemplateLabel("MAINTENANCE_ALERT"),
     "Maintenance Alert"
+  );
+  assert.equal(
+    emailCampaignTemplateLabel("GOOGLE_REVIEW_REQUEST"),
+    "Google Review Request"
   );
   assert.equal(emailCampaignTemplateLabel(null), "Classic travel promo");
   for (const key of EMAIL_CAMPAIGN_TEMPLATE_KEYS) {
@@ -366,6 +380,33 @@ function main() {
   });
   assert.match(maintenanceHtml, /Maintenance alert/);
   assert.match(maintenanceHtml, /Maintenance details/);
+  const reviewSubject =
+    "Quick favor? How was your MAP eSIM experience? 🌍";
+  const reviewHtml = renderCampaignEmailHtml({
+    subject: reviewSubject,
+    bodyText: "Thanks for traveling with MAP eSIM.",
+    templateKey: "GOOGLE_REVIEW_REQUEST",
+  });
+  assert.match(reviewHtml, /Customer feedback/);
+  assert.match(reviewHtml, /How was your trip with MAP eSIM\?/);
+  assert.match(reviewHtml, /Leave a 5-Star Google Review/);
+  assert.match(reviewHtml, /g\.page\/r\/CTOQlYhu_e49EBM\/review/);
+  assert.match(reviewHtml, /Rana Abdullah/);
+  assert.match(reviewHtml, /Founder — MAP eSIM/);
+  assert.match(reviewHtml, /support@mapesim\.com/);
+  // Subject may appear once in <title>/preheader — never as the hero or body headline.
+  assert.doesNotMatch(
+    reviewHtml,
+    /<h1[^>]*>[\s\S]*Quick favor\? How was your MAP eSIM experience\?/
+  );
+  assert.doesNotMatch(reviewHtml, />Announcement</);
+  const reviewText = renderCampaignEmailText({
+    subject: reviewSubject,
+    bodyText: "Thanks for traveling with MAP eSIM.",
+    templateKey: "GOOGLE_REVIEW_REQUEST",
+  });
+  assert.match(reviewText, /Leave a 5-Star Google Review:/);
+  assert.match(reviewText, /Rana Abdullah/);
   const offerText = renderCampaignEmailText({
     subject: "Offer subject",
     bodyText: "Offer body",
@@ -380,6 +421,7 @@ function main() {
   assert.match(template, /case "FEATURE_UPDATE"/);
   assert.match(template, /case "WELCOME"/);
   assert.match(template, /case "MAINTENANCE_ALERT"/);
+  assert.match(template, /case "GOOGLE_REVIEW_REQUEST"/);
   assert.match(template, /case "CLASSIC"/);
   console.log("   ok");
 
@@ -448,7 +490,10 @@ function main() {
   console.log("5) Audience + send safety");
   assert.match(service, /role: Role\.CUSTOMER/);
   assert.match(service, /deletedAt: null/);
-  assert.match(service, /orders: \{ some: \{ status: OrderStatus\.COMPLETED \} \}/);
+  assert.match(service, /status: OrderStatus\.COMPLETED/);
+  assert.match(service, /partnerEsimPurchase: \{ is: null \}/);
+  assert.match(service, /PARTNER_BALANCE/);
+  assert.match(service, /reviewEmailSentAt is intentionally ignored/);
   assert.match(service, /blockedAt: null/);
   assert.match(service, /emailVerifiedAt: \{ not: null \}/);
   assert.match(service, /expectedRecipientCount !== liveCount/);

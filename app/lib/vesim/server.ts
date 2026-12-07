@@ -20,6 +20,10 @@ import {
   applyPakistanRetailOverride,
 } from "@/app/lib/plans/pakistanCatalogPolicy";
 import {
+  buildFairUseHint,
+  resolveFairUseDisclosure,
+} from "@/app/lib/plans/planFairUse";
+import {
   normalizeOffers,
   type VesimOffer,
 } from "@/app/lib/vesim/offers";
@@ -65,6 +69,11 @@ export type VerifiedCheckoutOffer = {
   /** Raw VeSIM supplier USD — server/admin only. */
   providerPriceUSD: number;
   currency: string;
+  dataUnlimited?: boolean;
+  /** Concise high-speed / FUP hint for checkout UI. */
+  fairUseHint?: string | null;
+  /** Full Fair Use disclosure (or unlimited fallback). */
+  fairUsePolicy?: string | null;
 };
 
 /** Public JSON for verified offers — retail only, never supplier cost. */
@@ -78,6 +87,9 @@ export function toPublicVerifiedCheckoutOffer(offer: VerifiedCheckoutOffer) {
     durationDays: offer.durationDays,
     priceUSD: offer.priceUSD,
     currency: offer.currency,
+    dataUnlimited: offer.dataUnlimited === true,
+    fairUseHint: offer.fairUseHint ?? null,
+    fairUsePolicy: offer.fairUsePolicy ?? null,
   };
 }
 
@@ -175,6 +187,19 @@ export function toVerifiedCheckoutOffer(
     return null;
   }
 
+  const fairUseHint = buildFairUseHint({
+    dataUnlimited: priced.dataUnlimited === true,
+    dailyHighSpeedLabel: priced.dailyHighSpeedLabel,
+    throttleSpeedLabel: priced.throttleSpeedLabel,
+    fairUsePolicy: priced.fairUsePolicy,
+  });
+  const fairUsePolicy = resolveFairUseDisclosure({
+    dataUnlimited: priced.dataUnlimited === true,
+    fairUsePolicy: priced.fairUsePolicy,
+    dailyHighSpeedLabel: priced.dailyHighSpeedLabel,
+    throttleSpeedLabel: priced.throttleSpeedLabel,
+  });
+
   return {
     offerId,
     name: priced.name,
@@ -188,6 +213,9 @@ export function toVerifiedCheckoutOffer(
     priceUSD: retail,
     providerPriceUSD: provider,
     currency: priced.currency || "USD",
+    dataUnlimited: priced.dataUnlimited === true,
+    fairUseHint,
+    fairUsePolicy,
   };
 }
 

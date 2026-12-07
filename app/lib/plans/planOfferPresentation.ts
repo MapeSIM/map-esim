@@ -3,9 +3,22 @@
  * Display-only — never mutate offer IDs, retail prices, or checkout targets.
  */
 import type { VesimOffer } from "@/app/lib/vesim/offers";
+import {
+  buildFairUseHint,
+  extractDailyHighSpeedLabel,
+  looksLikeFairUseLegalText,
+  looksLikeFairUseOrThrottleText,
+  resolveFairUseDisclosure,
+  UNLIMITED_FUP_FALLBACK,
+} from "@/app/lib/plans/planFairUse";
 
-const FAIR_USE_OR_THROTTLE_RE =
-  /fair\s*use|speed\s*reduc|throttl|\bkbps\b|\bmbps\b.*reduc|after\s+your\s+full[- ]speed/i;
+export {
+  buildFairUseHint,
+  looksLikeFairUseLegalText,
+  looksLikeFairUseOrThrottleText,
+  resolveFairUseDisclosure,
+  UNLIMITED_FUP_FALLBACK,
+} from "@/app/lib/plans/planFairUse";
 
 const DATA_VALIDITY_DUP_RE =
   /^\s*[\d.]+(\.\d+)?\s*(MB|GB|TB)\s*[•·\-–]\s*\d+\s*Days?\b/i;
@@ -37,14 +50,6 @@ export function looksLikeJunkOperatorLabel(
   const v = (value ?? "").trim().toLowerCase();
   if (!v) return false;
   return JUNK_OPERATOR_LABELS.has(v);
-}
-
-export function looksLikeFairUseOrThrottleText(
-  value: string | null | undefined
-): boolean {
-  const v = (value ?? "").trim();
-  if (!v) return false;
-  return FAIR_USE_OR_THROTTLE_RE.test(v);
 }
 
 export function looksLikeDataValidityDuplicate(
@@ -98,12 +103,14 @@ export type PlanCardSecondaryLine =
   | { kind: "validity"; text: string }
   | { kind: "coverage"; text: string }
   | { kind: "voice"; text: string }
-  | { kind: "operator"; text: string };
+  | { kind: "operator"; text: string }
+  | { kind: "fup"; text: string };
 
 export function planCardLineLabel(kind: PlanCardSecondaryLine["kind"]): string {
   if (kind === "validity") return "Validity";
   if (kind === "coverage") return "Coverage";
   if (kind === "voice") return "Voice & SMS";
+  if (kind === "fup") return "High-speed";
   return "Network";
 }
 
@@ -121,6 +128,35 @@ export function planCardVoiceSmsLine(offer: VesimOffer): string | null {
     parts.push(`${offer.smsCount} SMS`);
   }
   return parts.length > 0 ? parts.join(" · ") : "Voice & SMS included";
+}
+
+/**
+ * Lightweight FUP / daily high-speed hint for plan cards.
+ * Never returns the long fair-use legal dump.
+ */
+export function planCardFairUseHint(offer: VesimOffer): string | null {
+  const fromFields = buildFairUseHint({
+    dataUnlimited: offer.dataUnlimited === true,
+    dailyHighSpeedLabel: offer.dailyHighSpeedLabel,
+    throttleSpeedLabel: offer.throttleSpeedLabel,
+    fairUsePolicy: offer.fairUsePolicy,
+  });
+  if (fromFields) return fromFields;
+
+  // Public snapshots may predate normalized FUP fields — derive from text.
+  const daily =
+    extractDailyHighSpeedLabel(offer.notes) ||
+    extractDailyHighSpeedLabel(offer.name) ||
+    extractDailyHighSpeedLabel(offer.packageInfo) ||
+    extractDailyHighSpeedLabel(offer.description);
+  const policyCandidate = [offer.packageInfo, offer.description, offer.notes]
+    .map((value) => (value || "").trim())
+    .find((value) => looksLikeFairUseOrThrottleText(value));
+  return buildFairUseHint({
+    dataUnlimited: offer.dataUnlimited === true,
+    dailyHighSpeedLabel: daily,
+    fairUsePolicy: policyCandidate || null,
+  });
 }
 
 /**
@@ -190,6 +226,11 @@ export function planCardSecondaryLines(
     lines.push({ kind: "operator", text: operator });
   }
 
+  const fupHint = planCardFairUseHint(offer);
+  if (fupHint) {
+    lines.push({ kind: "fup", text: fupHint });
+  }
+
   return lines;
 }
 
@@ -206,13 +247,15 @@ export function planCardSecondaryText(
     .join("\n");
 }
 
-/** True when text must never appear on a plan card. */
+/** True when text must never appear on a plan card (except dedicated FUP hint). */
 export function isForbiddenPlanCardText(
   value: string | null | undefined
 ): boolean {
   const v = (value ?? "").trim();
   if (!v) return false;
-  if (looksLikeFairUseOrThrottleText(v)) return true;
+  // Concise hints are allowed via kind:"fup"; long dumps are forbidden.
+  if (v.length > 64 && looksLikeFairUseOrThrottleText(v)) return true;
+  if (/fair\s*usage\s*policy\s*:/i.test(v)) return true;
   if (looksLikeDataValidityDuplicate(v)) return true;
   if (VERBOSE_NETWORK_BLURB_RE.test(v)) return true;
   if (looksLikeSpeedOrDataOperatorLabel(v)) return true;
@@ -252,19 +295,25 @@ export function planDetailNetworkTechnology(
 
 /**
  * Fair Use / throttle / speed-reduction terms from provider text fields.
+ * Unlimited without figures → standard fallback disclosure.
  */
 export function planDetailFairUseOrTerms(offer: VesimOffer): string | null {
-  const candidates = [
-    offer.description,
-    offer.packageInfo,
-    offer.network,
-    offer.notes,
-  ];
-  for (const candidate of candidates) {
-    const v = (candidate || "").trim();
-    if (v && looksLikeFairUseOrThrottleText(v)) return v;
-  }
-  return null;
+  return resolveFairUseDisclosure({
+    dataUnlimited: offer.dataUnlimited === true,
+    fairUsePolicy:
+      offer.fairUsePolicy ||
+      [offer.description, offer.packageInfo, offer.network, offer.notes].find(
+        (v) => looksLikeFairUseOrThrottleText(v)
+      ) ||
+      null,
+    dailyHighSpeedLabel:
+      offer.dailyHighSpeedLabel ||
+      extractDailyHighSpeedLabel(offer.notes) ||
+      extractDailyHighSpeedLabel(offer.name) ||
+      extractDailyHighSpeedLabel(offer.packageInfo) ||
+      extractDailyHighSpeedLabel(offer.description),
+    throttleSpeedLabel: offer.throttleSpeedLabel,
+  });
 }
 
 /**
@@ -347,7 +396,50 @@ export function planDetailNotes(offer: VesimOffer): string | null {
   const notes = (offer.notes || "").trim();
   if (!notes) return null;
   if (/^apn\s*:/i.test(notes)) return null;
-  if (looksLikeFairUseOrThrottleText(notes)) return null;
+  // Keep short "1GB/Day" nicknames; hide legal FUP dumps only.
+  if (looksLikeFairUseLegalText(notes)) return null;
   if (looksLikeDataValidityDuplicate(notes, offer.dataFormatted)) return null;
   return notes;
+}
+
+/**
+ * Derive a FUP hint from stored order/plan labels when normalized offer
+ * fields are unavailable (orders, share, admin reviews).
+ */
+export function fairUseHintFromPlanLabels(input: {
+  planName?: string | null;
+  dataAllowance?: string | null;
+  isUnlimited?: boolean | null;
+}): string | null {
+  const daily =
+    extractDailyHighSpeedLabel(input.planName) ||
+    extractDailyHighSpeedLabel(input.dataAllowance);
+  const unlimited =
+    input.isUnlimited === true ||
+    /unlimited/i.test(String(input.dataAllowance ?? "")) ||
+    /unlimited/i.test(String(input.planName ?? ""));
+  return buildFairUseHint({
+    dataUnlimited: unlimited,
+    dailyHighSpeedLabel: daily,
+    fairUsePolicy: unlimited ? UNLIMITED_FUP_FALLBACK : null,
+  });
+}
+
+export function fairUseDisclosureFromPlanLabels(input: {
+  planName?: string | null;
+  dataAllowance?: string | null;
+  isUnlimited?: boolean | null;
+}): string | null {
+  const daily =
+    extractDailyHighSpeedLabel(input.planName) ||
+    extractDailyHighSpeedLabel(input.dataAllowance);
+  const unlimited =
+    input.isUnlimited === true ||
+    /unlimited/i.test(String(input.dataAllowance ?? "")) ||
+    /unlimited/i.test(String(input.planName ?? ""));
+  return resolveFairUseDisclosure({
+    dataUnlimited: unlimited,
+    dailyHighSpeedLabel: daily,
+    fairUsePolicy: null,
+  });
 }

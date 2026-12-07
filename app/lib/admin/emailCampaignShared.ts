@@ -77,7 +77,7 @@ export const EMAIL_CAMPAIGN_AUDIENCE_HELP: Record<
 > = {
   ALL_CUSTOMERS: "Every customer account with a valid email (not deleted).",
   PURCHASED_CUSTOMERS:
-    "Customers with at least one completed purchase.",
+    "Retail mapesim.com customers with at least one completed (paid) purchase — excludes partner / white-label orders.",
   ACTIVE_CUSTOMERS: "Verified customers who are not blocked.",
 };
 
@@ -230,6 +230,7 @@ export const EMAIL_CAMPAIGN_TEMPLATE_KEYS = [
   "FEATURE_UPDATE",
   "WELCOME",
   "MAINTENANCE_ALERT",
+  "GOOGLE_REVIEW_REQUEST",
   "CLASSIC",
 ] as const;
 
@@ -246,6 +247,7 @@ export const EMAIL_CAMPAIGN_SELECTABLE_TEMPLATES = [
   "FEATURE_UPDATE",
   "WELCOME",
   "MAINTENANCE_ALERT",
+  "GOOGLE_REVIEW_REQUEST",
 ] as const satisfies readonly EmailCampaignTemplateKey[];
 
 export type EmailCampaignTemplatePreset = {
@@ -323,6 +325,15 @@ export const EMAIL_CAMPAIGN_TEMPLATE_PRESETS: Record<
     defaultSubject: "Scheduled maintenance notice from MAP eSIM",
     defaultBody:
       "Hi,\n\nWe have scheduled maintenance that may briefly affect MAP eSIM services.\n\nWhen: [date / time and timezone]\nExpected impact: [what customers may notice]\n\nWe will restore full service as soon as maintenance is complete. Thank you for your patience.",
+  },
+  GOOGLE_REVIEW_REQUEST: {
+    key: "GOOGLE_REVIEW_REQUEST",
+    label: "Google Review Request",
+    description:
+      "High-converting ask for a quick Google review from retail MAP eSIM customers.",
+    defaultSubject: "Quick favor? How was your MAP eSIM experience? 🌍",
+    defaultBody:
+      "Hi,\n\nThank you for traveling with MAP eSIM. If your eSIM made the trip easier, a quick Google review would mean a lot — it takes about 30 seconds and helps other travelers find us.\n\nTap the button below to leave a short review. We read every one.\n\nSafe travels,",
   },
   CLASSIC: {
     key: "CLASSIC",

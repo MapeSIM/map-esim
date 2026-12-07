@@ -3,6 +3,7 @@ import {
   calculateRetailPriceUsd,
   type RetailAllowanceInput,
 } from "@/app/lib/pricing/retailPrice";
+import { normalizeFairUseFields } from "@/app/lib/plans/planFairUse";
 import { filterUnavailableCatalogOffers } from "@/app/lib/vesim/unavailableCatalogOffers";
 
 export type VesimRoamingCountry = {
@@ -47,6 +48,15 @@ export type VesimOffer = {
   description?: string;
   notes?: string;
   packageInfo?: string;
+  /**
+   * Normalized Fair Use / throttle prose from provider text fields.
+   * Display-only — never used for pricing.
+   */
+  fairUsePolicy?: string | null;
+  /** Concise daily high-speed label, e.g. "1 GB/day". */
+  dailyHighSpeedLabel?: string | null;
+  /** Post-FUP throttle speed when known, e.g. "512 Kbps". */
+  throttleSpeedLabel?: string | null;
   dataSpeeds?: string[];
   roaming?: VesimRoamingCountry[];
   coveredCountries?: string[];
@@ -315,6 +325,9 @@ export function toPublicVesimOffer(offer: VesimOffer): VesimOffer {
     description: offer.description,
     notes: offer.notes,
     packageInfo: offer.packageInfo,
+    fairUsePolicy: offer.fairUsePolicy ?? null,
+    dailyHighSpeedLabel: offer.dailyHighSpeedLabel ?? null,
+    throttleSpeedLabel: offer.throttleSpeedLabel ?? null,
     dataSpeeds: offer.dataSpeeds,
     roaming: offer.roaming,
     coveredCountries: offer.coveredCountries,
@@ -502,6 +515,17 @@ export function normalizeOffer(raw: unknown): VesimOffer | null {
       .join(" · ") ||
     id;
 
+  const description = firstString(item.description);
+  const notes = firstString(item.notes, item.shortNotes);
+  const packageInfo = firstString(item.packageInfo);
+  const fairUse = normalizeFairUseFields({
+    ...item,
+    name,
+    description: description ?? undefined,
+    notes: notes ?? undefined,
+    packageInfo: packageInfo ?? undefined,
+  });
+
   return {
     id,
     offerId: firstString(item.offerId, item.offer_id) || id,
@@ -519,8 +543,9 @@ export function normalizeOffer(raw: unknown): VesimOffer | null {
     durationDays,
     validity: durationDays,
     validityUnit: durationDays !== null ? "Days" : undefined,
+    // Prefer real carrier labels — never promote FUP prose into network.
     network:
-      firstString(item.packageInfo, item.network, item.operator) ||
+      firstString(item.network, item.operator) ||
       networks[0] ||
       regions.join(", ") ||
       undefined,
@@ -532,9 +557,12 @@ export function normalizeOffer(raw: unknown): VesimOffer | null {
     displayPrice: priceUSD,
     providerPriceUSD,
     priceFormatted: formatOfferPrice(priceUSD, currency),
-    description: firstString(item.description),
-    notes: firstString(item.notes, item.shortNotes),
-    packageInfo: firstString(item.packageInfo),
+    description,
+    notes,
+    packageInfo,
+    fairUsePolicy: fairUse.fairUsePolicy,
+    dailyHighSpeedLabel: fairUse.dailyHighSpeedLabel,
+    throttleSpeedLabel: fairUse.throttleSpeedLabel,
     dataSpeeds: asArray(item.dataSpeeds).filter(
       (speed): speed is string => typeof speed === "string"
     ),

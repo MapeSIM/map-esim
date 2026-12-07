@@ -13,6 +13,7 @@ import {
 import {
   isConciseOperatorLabel,
   isForbiddenPlanCardText,
+  planCardFairUseHint,
   planCardOperatorLabel,
   planCardSecondaryLines,
   planCardSecondaryText,
@@ -26,8 +27,9 @@ import {
   planDetailNotes,
   planDetailOperatorLabel,
   planDetailPackageInfo,
+  UNLIMITED_FUP_FALLBACK,
 } from "../app/lib/plans/planOfferPresentation";
-import type { VesimOffer } from "../app/lib/vesim/offers";
+import { normalizeOffer, type VesimOffer } from "../app/lib/vesim/offers";
 
 const root = join(__dirname, "..");
 
@@ -68,14 +70,11 @@ function cardText(offer: VesimOffer, isRegionalOrGlobal = false): string {
 
 function assertCardSafe(offer: VesimOffer, label: string) {
   const text = cardText(offer);
-  assert.ok(
-    !isForbiddenPlanCardText(text),
-    `${label}: card secondary text is forbidden:\n${text}`
-  );
+  // Long legal dumps must never land on the card.
   assert.doesNotMatch(
     text,
-    /fair\s*use|512\s*Kbps|speed\s*reduc|throttl/i,
-    `${label}: Fair Use/throttle leaked onto card`
+    /Fair Usage Policy:|after your full-speed data is used|subject to speed throttling/i,
+    `${label}: Fair Use dump leaked onto card`
   );
   assert.doesNotMatch(
     text,
@@ -88,6 +87,15 @@ function assertCardSafe(offer: VesimOffer, label: string) {
   })) {
     if (line.kind === "operator") {
       assert.equal(isConciseOperatorLabel(line.text), true, label);
+    }
+    if (line.kind === "fup") {
+      assert.ok(line.text.length <= 64, `${label}: FUP hint too long`);
+      assert.doesNotMatch(
+        line.text,
+        /Fair Usage Policy:|after your full-speed data is used/i,
+        `${label}: FUP dump in hint`
+      );
+      continue;
     }
     assert.equal(
       isForbiddenPlanCardText(line.text) &&
@@ -155,7 +163,7 @@ function main() {
   assert.match(cardSource, /break-words/);
   console.log("   ok");
 
-  console.log("2) Production PK/AF FUP payloads never appear on card text");
+  console.log("2) Production PK/AF FUP payloads never dump raw prose on cards");
   const pkFup = sampleOffer({
     id: "P8HM06KTX",
     dataFormatted: "1 GB",
@@ -165,6 +173,10 @@ function main() {
     packageInfo: PROD_PK_FUP,
     description: PROD_PK_FUP,
     notes: "Pakistan 1GB/Day",
+    dailyHighSpeedLabel: "1 GB/day",
+    throttleSpeedLabel: "512 Kbps",
+    fairUsePolicy:
+      "Fair use: after your full-speed data is used, speeds may be reduced to 512 Kbps.",
     networks: ["Jazz"],
     dataSpeeds: ["4G", "3G"],
   });
@@ -175,7 +187,14 @@ function main() {
 
   assert.equal(planCardOperatorLabel(pkFup), "Jazz");
   assertCardSafe(pkFup, "PK P8HM06KTX");
-  assert.equal(cardText(pkFup), "1 day\nJazz");
+  assert.equal(
+    planCardFairUseHint(pkFup),
+    "1 GB/day high-speed · then 512 Kbps"
+  );
+  assert.equal(
+    cardText(pkFup),
+    "1 day\nJazz\n1 GB/day high-speed · then 512 Kbps"
+  );
   assert.ok(planDetailFairUseOrTerms(pkFup)?.includes("Fair use"));
 
   const pkFup2 = sampleOffer({
@@ -191,6 +210,7 @@ function main() {
   });
   assertCardSafe(pkFup2, "PK PDU88A0E8");
   assert.equal(planCardOperatorLabel(pkFup2), "Jazz");
+  assert.match(String(planCardFairUseHint(pkFup2)), /2 GB\/day/i);
 
   const pkDup = sampleOffer({
     id: "P96CDAE48",
@@ -221,14 +241,14 @@ function main() {
     dataSpeeds: ["3G"],
   });
   assertCardSafe(afFup, "AF PDIRBQAQE");
-  assert.equal(cardText(afFup), "1 day\nRoshan");
+  assert.match(cardText(afFup), /^1 day\nRoshan\n/i);
   assert.equal(planDetailOperatorLabel(afFup), "Roshan");
   assert.equal(planDetailNetworkTechnology(afFup), "3G");
   assert.ok(planDetailFairUseOrTerms(afFup)?.includes("Fair use"));
   assert.equal(planDetailDescription(afFup), null);
   assert.equal(planDetailNotes(afFup), "Afghanistan 1GB/Day");
 
-  // No networks[] and polluted network → card shows validity only.
+  // No networks[] and polluted network → validity + concise FUP hint only.
   const orphanFup = sampleOffer({
     id: "orphan-fup",
     dataFormatted: "3 GB",
@@ -236,10 +256,44 @@ function main() {
     network: PROD_PK_FUP.replace("1.0 GB", "3.0 GB"),
     packageInfo: PROD_PK_FUP.replace("1.0 GB", "3.0 GB"),
     description: PROD_PK_FUP.replace("1.0 GB", "3.0 GB"),
+    notes: "3GB/Day",
   });
   assert.equal(planCardOperatorLabel(orphanFup), null);
-  assert.equal(cardText(orphanFup), "1 day");
+  assert.match(cardText(orphanFup), /^1 day\n/i);
+  assert.match(String(planCardFairUseHint(orphanFup)), /3 GB\/day/i);
   assertCardSafe(orphanFup, "orphan FUP");
+
+  console.log("2c) Unlimited without upstream FUP gets fallback disclosure");
+  const unlimitedBare = sampleOffer({
+    id: "unlim-bare",
+    dataFormatted: "Unlimited",
+    dataUnlimited: true,
+    durationDays: 7,
+    networks: ["Jazz"],
+    packageInfo: "",
+    description: "Unlimited · 7 Days",
+    notes: "APN: plus",
+  });
+  assert.equal(planCardFairUseHint(unlimitedBare), "Fair use applies");
+  assert.equal(planDetailFairUseOrTerms(unlimitedBare), UNLIMITED_FUP_FALLBACK);
+  assertCardSafe(unlimitedBare, "unlimited bare");
+
+  const normalizedDaily = normalizeOffer({
+    id: "P8HM06KTX",
+    name: "Pakistan 1GB/Day",
+    dataGB: 1,
+    durationDays: 1,
+    priceUSD: 3,
+    packageInfo: PROD_PK_FUP,
+    description: PROD_PK_FUP,
+    notes: "Pakistan 1GB/Day",
+    operators: [{ brand: "Jazz" }],
+  });
+  assert.ok(normalizedDaily);
+  assert.equal(normalizedDaily?.dailyHighSpeedLabel, "1 GB/day");
+  assert.equal(normalizedDaily?.throttleSpeedLabel, "512 Kbps");
+  assert.ok(normalizedDaily?.fairUsePolicy?.toLowerCase().includes("fair use"));
+  assert.equal(normalizedDaily?.network, "Jazz");
 
   console.log("2b) Junk network + speed packageInfo never render as Network");
   const sheesh = sampleOffer({

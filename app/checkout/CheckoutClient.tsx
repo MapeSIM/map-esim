@@ -23,6 +23,9 @@ type VerifiedOffer = {
   durationDays: number | null;
   priceUSD: number;
   currency: string;
+  dataUnlimited?: boolean;
+  fairUseHint?: string | null;
+  fairUsePolicy?: string | null;
 };
 
 type CheckoutResponse = {
@@ -408,6 +411,16 @@ function CheckoutContent({
                       : "—"}
                   </dd>
                 </div>
+                {offer.fairUseHint || offer.fairUsePolicy ? (
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-soft)]">
+                      Fair use
+                    </dt>
+                    <dd className="mt-1 text-sm leading-relaxed text-[var(--text)]">
+                      {offer.fairUsePolicy || offer.fairUseHint}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             </section>
 

@@ -8,6 +8,7 @@ import {
 } from "@/app/lib/esim/adminPackageAssignmentFormState";
 import { ASSIGNMENT_CONFIRM_PHRASE } from "@/app/lib/esim/assignmentValidation";
 import type { AdminAssignmentReview } from "@/app/lib/esim/adminPackageAssignmentRead";
+import { fairUseHintFromPlanLabels } from "@/app/lib/plans/planOfferPresentation";
 
 type Props = {
   review: AdminAssignmentReview;
@@ -21,6 +22,10 @@ export default function AdminPackageAssignConfirmForm({ review }: Props) {
   const confirmId = useId();
   const phraseId = useId();
   const errorState = state as AdminPackageAssignmentActionState;
+  const fairUseHint = fairUseHintFromPlanLabels({
+    planName: review.planName,
+    dataAllowance: review.dataAllowance,
+  });
 
   return (
     <form action={formAction} className="space-y-5" noValidate>
@@ -51,6 +56,11 @@ export default function AdminPackageAssignConfirmForm({ review }: Props) {
           </dt>
           <dd className="font-semibold text-[var(--heading)]">
             {review.planName} · {review.dataAllowance}
+            {fairUseHint ? (
+              <span className="mt-1 block text-sm font-medium text-[var(--text-muted)]">
+                High-speed · {fairUseHint}
+              </span>
+            ) : null}
           </dd>
         </div>
         <div className="grid gap-1 border-b border-[var(--border)] py-3 sm:grid-cols-[180px_1fr]">

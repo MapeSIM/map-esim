@@ -5,6 +5,7 @@ import { Copy, RefreshCw, Share2 } from "lucide-react";
 import EsimActionSheet from "@/app/components/install/EsimActionSheet";
 import SmartInstallEsimButton from "@/app/components/install/SmartInstallEsimButton";
 import type { PartnerEsimSharePageData } from "@/app/lib/partner/partnerEsimShareRead";
+import { fairUseDisclosureFromPlanLabels } from "@/app/lib/plans/planOfferPresentation";
 import Link from "next/link";
 
 type UsagePayload = {
@@ -292,6 +293,18 @@ export default function PartnerEsimShareView({ token, data }: Props) {
               {usage.daysRemaining} days remaining
             </p>
           ) : null}
+          {(() => {
+            const fairUse = fairUseDisclosureFromPlanLabels({
+              planName: data.planName,
+              dataAllowance: data.dataAllowance,
+              isUnlimited: usage.isUnlimited,
+            });
+            return fairUse ? (
+              <p className="mt-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                {fairUse}
+              </p>
+            ) : null;
+          })()}
         </div>
       ) : null}
 

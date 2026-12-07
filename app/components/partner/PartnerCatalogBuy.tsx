@@ -311,6 +311,14 @@ function PlanDetailsModal({
               {offer.destinationLabel}
             </dd>
           </div>
+          {offer.fairUseHint || offer.fairUsePolicy ? (
+            <div className="pt-1">
+              <dt className="text-slate-400">Fair use</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-slate-200">
+                {offer.fairUsePolicy || offer.fairUseHint}
+              </dd>
+            </div>
+          ) : null}
         </dl>
 
         <p className="mt-4 text-xs text-slate-500">
@@ -704,6 +712,15 @@ export default function PartnerCatalogBuy({
                                 {offer.networkLabel || "Local networks"}
                               </span>
                             </p>
+                            {offer.fairUseHint ? (
+                              <p className="break-words text-slate-300">
+                                <span className="font-medium text-slate-400">
+                                  High-speed
+                                </span>
+                                <span className="text-slate-500"> · </span>
+                                <span>{offer.fairUseHint}</span>
+                              </p>
+                            ) : null}
                           </div>
 
                           <div className="mt-auto space-y-2.5 pt-3 md:pt-5">

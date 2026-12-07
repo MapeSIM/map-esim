@@ -69,6 +69,8 @@ export default function PlanOfferCard({
                 ? "text-[var(--heading)]"
                 : line.kind === "operator"
                   ? "truncate text-[var(--text-soft)]"
+                  : line.kind === "fup"
+                    ? "break-words text-[var(--text)]"
                   : line.kind === "voice"
                     ? "break-words text-[var(--text)]"
                     : "text-[var(--text)]"
@@ -88,7 +90,7 @@ export default function PlanOfferCard({
               className={
                 line.kind === "validity"
                   ? "font-medium"
-                  : line.kind === "voice"
+                  : line.kind === "voice" || line.kind === "fup"
                     ? "break-words"
                     : undefined
               }

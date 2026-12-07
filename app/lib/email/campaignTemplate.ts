@@ -22,6 +22,7 @@ import {
 import { renderTransactionalEmailLayoutHtml } from "@/app/lib/email/emailLayout";
 import {
   EMAIL_FONT_STACK,
+  EMAIL_LINK,
   EMAIL_NOTICE_BG,
   EMAIL_NOTICE_BORDER,
   EMAIL_SURFACE_MUTED,
@@ -35,9 +36,12 @@ import {
   sanitizeCampaignSubject,
   type EmailCampaignTemplateKey,
 } from "@/app/lib/admin/emailCampaignShared";
+import { GOOGLE_REVIEW_URL_DEFAULT } from "@/app/lib/googleReviewPublic";
 
 const BUY_ESIM_HREF = `${BRAND_SITE_URL}/countries`;
 const SUPPORT_HREF = `mailto:support@mapesim.com`;
+const GOOGLE_REVIEW_HREF = GOOGLE_REVIEW_URL_DEFAULT;
+const GOOGLE_REVIEW_HERO = "How was your trip with MAP eSIM?";
 
 const FEATURES = [
   {
@@ -391,6 +395,54 @@ ${renderCampaignBodySectionHtml(subject, htmlBody, "Maintenance details")}
 ${renderEmailSupportBlock()}`;
 }
 
+/**
+ * Google review ask — no subject repetition in banner/hero/body.
+ * Hero uses a fixed short headline; body is message-only.
+ */
+function renderGoogleReviewRequestContentHtml(htmlBody: string): string {
+  return `
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;width:100%;border-collapse:separate;">
+  <tr>
+    <td align="left" bgcolor="${BRAND_NAVY}" style="padding:26px 22px;border-radius:14px;background-color:${BRAND_NAVY};">
+      <p style="margin:0 0 10px;font-family:${EMAIL_FONT_STACK};font-size:11px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND_LIME};">
+        Customer feedback
+      </p>
+      <h1 style="margin:0;font-family:${EMAIL_FONT_STACK};font-size:24px;line-height:1.25;font-weight:800;color:#ffffff;">
+        ${escapeHtml(GOOGLE_REVIEW_HERO)}
+      </h1>
+    </td>
+  </tr>
+</table>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;width:100%;border-collapse:separate;">
+  <tr>
+    <td style="padding:20px 18px;border:1px solid ${BORDER};border-radius:14px;background:${CARD_BG};">
+      <p style="margin:0;font-family:${EMAIL_FONT_STACK};font-size:15px;line-height:1.65;color:${TEXT_SECONDARY};">
+        ${htmlBody}
+      </p>
+      <div style="margin:22px 0 10px;">
+        ${renderEmailCtaButton(
+          GOOGLE_REVIEW_HREF,
+          "Leave a 5-Star Google Review →",
+          { primary: true, fullWidth: true }
+        )}
+      </div>
+      <p style="margin:0 0 18px;font-family:${EMAIL_FONT_STACK};font-size:13px;line-height:1.55;color:${TEXT_SECONDARY};">
+        Or open this link:
+        <a href="${escapeHtml(GOOGLE_REVIEW_HREF)}" target="_blank" rel="noopener noreferrer" style="color:${EMAIL_LINK};font-weight:700;text-decoration:underline;word-break:break-all;">
+          ${escapeHtml(GOOGLE_REVIEW_HREF)}
+        </a>
+      </p>
+      <p style="margin:0;font-family:${EMAIL_FONT_STACK};font-size:14px;line-height:1.6;color:${TEXT_PRIMARY};">
+        Warm regards,<br/>
+        <strong>Rana Abdullah</strong><br/>
+        <span style="color:${TEXT_SECONDARY};">Founder — MAP eSIM</span>
+      </p>
+    </td>
+  </tr>
+</table>
+${renderEmailSupportBlock()}`;
+}
+
 function renderTemplateContentHtml(
   templateKey: EmailCampaignTemplateKey,
   subject: string,
@@ -413,6 +465,8 @@ function renderTemplateContentHtml(
       return renderWelcomeContentHtml(subject, htmlBody);
     case "MAINTENANCE_ALERT":
       return renderMaintenanceAlertContentHtml(subject, htmlBody);
+    case "GOOGLE_REVIEW_REQUEST":
+      return renderGoogleReviewRequestContentHtml(htmlBody);
     case "CLASSIC":
     default:
       return renderClassicContentHtml(subject, htmlBody);
@@ -429,9 +483,14 @@ export function renderCampaignEmailHtml(input: {
   const htmlBody = escapeHtml(body).replace(/\n/g, "<br/>");
   const templateKey = parseEmailCampaignTemplateKey(input.templateKey);
 
+  const preheader =
+    templateKey === "GOOGLE_REVIEW_REQUEST"
+      ? "Takes about 30 seconds — leave a quick Google review for MAP eSIM."
+      : subject || BRAND_TAGLINE;
+
   return renderTransactionalEmailLayoutHtml({
     title: subject || BRAND_NAME,
-    preheader: subject || BRAND_TAGLINE,
+    preheader,
     bannerLabel: BRAND_NAME,
     contentHtml: renderTemplateContentHtml(templateKey, subject, htmlBody),
   });
@@ -462,6 +521,27 @@ export function renderCampaignEmailText(input: {
       subject,
       "",
       body,
+      "",
+      renderEmailFooterText(),
+    ].join("\n");
+  }
+
+  if (templateKey === "GOOGLE_REVIEW_REQUEST") {
+    return [
+      BRAND_NAME,
+      "",
+      "Customer feedback",
+      GOOGLE_REVIEW_HERO,
+      "",
+      body,
+      "",
+      `Leave a 5-Star Google Review: ${GOOGLE_REVIEW_HREF}`,
+      "",
+      "Warm regards,",
+      "Rana Abdullah",
+      "Founder — MAP eSIM",
+      "",
+      "Need help? Contact support@mapesim.com",
       "",
       renderEmailFooterText(),
     ].join("\n");

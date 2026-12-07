@@ -32,6 +32,10 @@ import {
   resolveIsUnlimitedPlan,
   type EsimOrderDetailUsageView,
 } from "@/app/lib/orders/esimOrderDetailDisplay";
+import {
+  fairUseDisclosureFromPlanLabels,
+  fairUseHintFromPlanLabels,
+} from "@/app/lib/plans/planOfferPresentation";
 
 export type EsimOrderDetailCardProps = {
   orderId: string;
@@ -209,6 +213,17 @@ export default function EsimOrderDetailCard({
     initialDataGB: usage?.initialDataGB,
     remainingDataGB: usage?.remainingDataGB,
     reportsDataAllowance: usage?.reportsDataAllowance,
+  });
+
+  const fairUseHint = fairUseHintFromPlanLabels({
+    planName: dataPlan,
+    dataAllowance,
+    isUnlimited: unlimited,
+  });
+  const fairUseDisclosure = fairUseDisclosureFromPlanLabels({
+    planName: dataPlan,
+    dataAllowance,
+    isUnlimited: unlimited,
   });
 
   const statusText = composeEsimStatusBadgeText({
@@ -484,11 +499,18 @@ export default function EsimOrderDetailCard({
 
         <div className="rounded-2xl border border-[#1E3A5F] bg-[#0A2340] px-3.5 py-3.5">
           {unlimited ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-white">Data</p>
-              <span className="inline-flex items-center rounded-full border border-[#00B8E6]/40 bg-[#00B8E6]/15 px-2.5 py-0.5 text-xs font-bold text-[#00B8E6]">
-                ∞ Unlimited
-              </span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-white">Data</p>
+                <span className="inline-flex items-center rounded-full border border-[#00B8E6]/40 bg-[#00B8E6]/15 px-2.5 py-0.5 text-xs font-bold text-[#00B8E6]">
+                  ∞ Unlimited
+                </span>
+              </div>
+              {fairUseDisclosure || fairUseHint ? (
+                <p className="text-xs leading-relaxed text-white/65">
+                  {fairUseDisclosure || fairUseHint}
+                </p>
+              ) : null}
             </div>
           ) : (
             <>
@@ -527,6 +549,11 @@ export default function EsimOrderDetailCard({
                 {formatOrderDetailGb(usage?.usedDataGB ?? null)} used of{" "}
                 {formatOrderDetailGb(usage?.initialDataGB ?? null)}
               </p>
+              {fairUseHint ? (
+                <p className="mt-2 text-xs leading-relaxed text-white/65">
+                  High-speed · {fairUseHint}
+                </p>
+              ) : null}
             </>
           )}
           {lifecycle?.syncedAtLabel && !liveUsage ? (

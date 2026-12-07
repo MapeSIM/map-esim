@@ -4,6 +4,7 @@ import {
   EmailCampaignAudience,
   EmailCampaignRecipientStatus,
   EmailCampaignStatus,
+  OrderFundingSource,
   OrderStatus,
   Prisma,
   Role,
@@ -49,6 +50,13 @@ export class EmailCampaignError extends Error {
   }
 }
 
+/** Partner / white-label funding — never include in retail campaign audiences. */
+const PARTNER_ORDER_FUNDING: OrderFundingSource[] = [
+  OrderFundingSource.PARTNER_BALANCE,
+  OrderFundingSource.PARTNER_SPLIT,
+  OrderFundingSource.PARTNER_GATEWAY,
+];
+
 function audienceWhere(
   audience: EmailCampaignAudienceId
 ): Prisma.UserWhereInput {
@@ -57,9 +65,20 @@ function audienceWhere(
     deletedAt: null,
   };
   if (audience === "PURCHASED_CUSTOMERS") {
+    // Retail mapesim.com only: completed purchase, no partnerEsimPurchase,
+    // and not partner-funded. reviewEmailSentAt is intentionally ignored.
     return {
       ...base,
-      orders: { some: { status: OrderStatus.COMPLETED } },
+      orders: {
+        some: {
+          status: OrderStatus.COMPLETED,
+          partnerEsimPurchase: { is: null },
+          OR: [
+            { fundingSource: null },
+            { fundingSource: { notIn: PARTNER_ORDER_FUNDING } },
+          ],
+        },
+      },
     };
   }
   if (audience === "ACTIVE_CUSTOMERS") {

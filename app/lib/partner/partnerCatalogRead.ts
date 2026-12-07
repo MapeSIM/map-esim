@@ -14,7 +14,11 @@ import {
   calculatePartnerPurchaseFunding,
   partnerPurchaseRequiresGateway,
 } from "@/app/lib/partner/partnerPurchaseFunding";
-import { planCardOperatorLabel } from "@/app/lib/plans/planOfferPresentation";
+import {
+  planCardFairUseHint,
+  planCardOperatorLabel,
+  planDetailFairUseOrTerms,
+} from "@/app/lib/plans/planOfferPresentation";
 import { destinationDisplayName } from "@/app/lib/vesim/destinationPresentation";
 import type { VesimOffer } from "@/app/lib/vesim/offers";
 import {
@@ -83,6 +87,10 @@ export type PartnerCatalogOffer = {
   /** Read-only VeSIM capability — portal Add More Data / API catalog signal. */
   supportTopUp: boolean;
   supportTopUpType: string | null;
+  /** Concise high-speed / FUP hint for catalog cards. */
+  fairUseHint: string | null;
+  /** Full Fair Use disclosure for plan details. */
+  fairUsePolicy: string | null;
 };
 
 export type PartnerCatalogOfferPricingContext = {
@@ -197,6 +205,8 @@ function buildPartnerCatalogOfferDisplay(input: {
   isUnlimited?: boolean;
   supportTopUp?: boolean;
   supportTopUpType?: string | null;
+  fairUseHint?: string | null;
+  fairUsePolicy?: string | null;
   pricing?: PartnerCatalogOfferPricingContext;
 }): PartnerCatalogOffer | null {
   const discountBps = input.pricing?.discountBps ?? 0;
@@ -247,6 +257,8 @@ function buildPartnerCatalogOfferDisplay(input: {
     fundingDisplay,
     supportTopUp,
     supportTopUpType,
+    fairUseHint: input.fairUseHint ?? null,
+    fairUsePolicy: input.fairUsePolicy ?? null,
   };
 }
 
@@ -299,6 +311,8 @@ export async function listPartnerCatalogOffers(
           /unlimited/i.test(offer.dataFormatted || ""),
         supportTopUp: offer.supportTopUp === true,
         supportTopUpType: offer.supportTopUpType ?? null,
+        fairUseHint: planCardFairUseHint(offer),
+        fairUsePolicy: planDetailFairUseOrTerms(offer),
         pricing,
       });
       if (row) out.push(row);
@@ -347,6 +361,8 @@ export function partnerCatalogOfferFromRetail(input: {
     durationDays: input.durationDays ?? null,
     networkLabel: null,
     isUnlimited: /unlimited/i.test(input.dataFormatted || ""),
+    fairUseHint: null,
+    fairUsePolicy: null,
     pricing:
       input.discountBps != null ||
       input.walletBalanceCents != null ||
