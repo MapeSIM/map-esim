@@ -97,6 +97,13 @@ function main() {
   assert.match(page, /Open payment|paymentHref/);
   assert.doesNotMatch(page, /Investigate|Mark Paid|Release Reservation|Verify/);
   assert.match(page, /Open reconciliation/);
+  assert.match(page, /purchase\.orderId/);
+  assert.match(
+    page,
+    /\/admin\/orders\/\$\{encodeURIComponent\(purchase\.orderId\)\}/
+  );
+  assert.match(page, />\s*View\s*</);
+  assert.match(lib, /orderId:\s*string\s*\|\s*null/);
   console.log("   ok");
 
   console.log("5) Server-side pagination + filter preserved");

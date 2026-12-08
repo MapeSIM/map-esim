@@ -502,6 +502,15 @@ export default async function AdminPartnerDetailPage({
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex flex-col gap-2">
+                      {purchase.orderId ? (
+                        <AdminButton
+                          href={`/admin/orders/${encodeURIComponent(purchase.orderId)}`}
+                          variant="ghost"
+                          size="sm"
+                        >
+                          View
+                        </AdminButton>
+                      ) : null}
                       {canVoidPartnerHolds && purchase.canVoidPending ? (
                         <AdminVoidPendingPartnerPurchaseForm
                           partnerId={detail.id}
@@ -521,7 +530,8 @@ export default async function AdminPartnerDetailPage({
                           Open reconciliation
                         </AdminButton>
                       ) : null}
-                      {!(canVoidPartnerHolds && purchase.canVoidPending) &&
+                      {!purchase.orderId &&
+                      !(canVoidPartnerHolds && purchase.canVoidPending) &&
                       !(canRefund && purchase.instantRefund) &&
                       !(
                         canOpenReconciliation && purchase.reconciliationHref
