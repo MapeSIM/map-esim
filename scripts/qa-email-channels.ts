@@ -227,12 +227,25 @@ function main() {
   assert.match(transportSrc, /servername:\s*config\.smtp\.host/);
   assert.match(transportSrc, /resolveSmtpSocketFamily/);
   assert.match(transportSrc, /SMTP_CONNECTION_TIMEOUT_MS/);
+  assert.match(transportSrc, /Promise\.race/);
+  assert.match(transportSrc, /OUTER_SEND_TIMEOUT_MS/);
+  assert.match(transportSrc, /closeChannelTransporter\(options\.channel\)/);
+  assert.match(transportSrc, /smtp_outer_timeout/);
   assert.doesNotMatch(transportSrc, /rejectUnauthorized:\s*false/);
   const partnerTransportSrc = readFileSync(
     path.join(process.cwd(), "app/lib/email/partnerTransport.ts"),
     "utf8"
   );
   assert.match(partnerTransportSrc, /resolveSmtpSocketFamily/);
+  assert.match(partnerTransportSrc, /Promise\.race/);
+  const reviewCronSrc = readFileSync(
+    path.join(process.cwd(), "app/api/cron/review-emails/route.ts"),
+    "utf8"
+  );
+  assert.match(reviewCronSrc, /CRON_SECRET/);
+  assert.match(reviewCronSrc, /if \(!expected\) return false/);
+  assert.doesNotMatch(reviewCronSrc, /if \(!expected\) return true/);
+  assert.match(reviewCronSrc, /unauthorized/);
 
   console.log("7) Header sanitization");
   assert.equal(

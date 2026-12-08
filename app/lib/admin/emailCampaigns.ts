@@ -15,6 +15,8 @@ import {
   EMAIL_CAMPAIGN_HISTORY_LIMIT,
   EMAIL_CAMPAIGN_LOG_LIMIT,
   EMAIL_CAMPAIGN_MAX_BATCHES_PER_RUN,
+  EMAIL_CAMPAIGN_SENDING_CLAIM,
+  EMAIL_CAMPAIGN_SENDING_CLAIM_STALE_MS,
   EMAIL_CAMPAIGN_SEND_BATCH,
   campaignCanContinueBulkSend,
   campaignCanResendFailed,
@@ -468,6 +470,28 @@ function logCampaignSmtpFailure(input: {
   );
 }
 
+/**
+ * Atomically claim a PENDING recipient before SMTP.
+ * Already-SENT / concurrent claims return null (no send).
+ */
+async function claimPendingRecipient(input: {
+  campaignId: string;
+  recipientId: string;
+}): Promise<boolean> {
+  const claimed = await prisma.emailCampaignRecipient.updateMany({
+    where: {
+      id: input.recipientId,
+      campaignId: input.campaignId,
+      status: EmailCampaignRecipientStatus.PENDING,
+      errorCode: null,
+    },
+    data: {
+      errorCode: EMAIL_CAMPAIGN_SENDING_CLAIM,
+    },
+  });
+  return claimed.count === 1;
+}
+
 async function sendOnePendingRecipient(input: {
   campaignId: string;
   recipientId: string;
@@ -476,6 +500,16 @@ async function sendOnePendingRecipient(input: {
   bodyText: string;
   templateKey: string | null;
 }): Promise<"sent" | "failed" | "skipped"> {
+  // Claim first so overlapping bulk/continue/resend runs cannot double-send.
+  // SENT rows never match (status !== PENDING) and are never resent.
+  const claimed = await claimPendingRecipient({
+    campaignId: input.campaignId,
+    recipientId: input.recipientId,
+  });
+  if (!claimed) {
+    return "skipped";
+  }
+
   const result = await sendCampaignMessage({
     to: input.email,
     subject: input.subject,
@@ -483,8 +517,13 @@ async function sendOnePendingRecipient(input: {
     templateKey: input.templateKey,
   });
   if (result.ok) {
-    await prisma.emailCampaignRecipient.update({
-      where: { id: input.recipientId },
+    await prisma.emailCampaignRecipient.updateMany({
+      where: {
+        id: input.recipientId,
+        campaignId: input.campaignId,
+        status: EmailCampaignRecipientStatus.PENDING,
+        errorCode: EMAIL_CAMPAIGN_SENDING_CLAIM,
+      },
       data: {
         status: EmailCampaignRecipientStatus.SENT,
         sentAt: new Date(),
@@ -504,8 +543,13 @@ async function sendOnePendingRecipient(input: {
     result.reason === "invalid_recipient"
       ? EmailCampaignRecipientStatus.SKIPPED
       : EmailCampaignRecipientStatus.FAILED;
-  await prisma.emailCampaignRecipient.update({
-    where: { id: input.recipientId },
+  await prisma.emailCampaignRecipient.updateMany({
+    where: {
+      id: input.recipientId,
+      campaignId: input.campaignId,
+      status: EmailCampaignRecipientStatus.PENDING,
+      errorCode: EMAIL_CAMPAIGN_SENDING_CLAIM,
+    },
     data: {
       status,
       errorCode: result.reason,
@@ -516,7 +560,7 @@ async function sendOnePendingRecipient(input: {
 
 /**
  * Drain PENDING recipients in batches with configurable delay between batches.
- * Never selects SENT rows. Returns remaining PENDING count.
+ * Never selects SENT rows. Skips in-flight claim markers. Returns remaining PENDING count.
  */
 async function processPendingCampaignBatches(input: {
   campaignId: string;
@@ -531,11 +575,27 @@ async function processPendingCampaignBatches(input: {
   let sentThisRun = 0;
   let batches = 0;
 
+  // Crash recovery: release stale in-flight claims so PENDING can be retried safely.
+  const staleBefore = new Date(
+    Date.now() - EMAIL_CAMPAIGN_SENDING_CLAIM_STALE_MS
+  );
+  await prisma.emailCampaignRecipient.updateMany({
+    where: {
+      campaignId: input.campaignId,
+      status: EmailCampaignRecipientStatus.PENDING,
+      errorCode: EMAIL_CAMPAIGN_SENDING_CLAIM,
+      updatedAt: { lte: staleBefore },
+    },
+    data: { errorCode: null },
+  });
+
   while (batches < EMAIL_CAMPAIGN_MAX_BATCHES_PER_RUN) {
     const pending = await prisma.emailCampaignRecipient.findMany({
       where: {
         campaignId: input.campaignId,
         status: EmailCampaignRecipientStatus.PENDING,
+        // Exclude live in-flight claims (overlapping workers / mid-send).
+        errorCode: null,
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: EMAIL_CAMPAIGN_SEND_BATCH,

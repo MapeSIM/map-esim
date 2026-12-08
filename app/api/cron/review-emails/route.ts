@@ -1,7 +1,9 @@
 /**
  * Secured HTTP trigger for retail Google review ask emails (~90 min post-delivery).
- * Auth: when CRON_SECRET is configured (≥16 chars), require Bearer / x-cron-secret.
- * When unset, allow (PM2 interval is the primary runner).
+ * Auth: Authorization Bearer CRON_SECRET (or x-cron-secret header).
+ * Requires CRON_SECRET ≥16 chars — never allows unauthenticated HTTP.
+ * PM2 interval (`startGoogleReviewEmailInterval`) is the in-process runner and
+ * does not use this HTTP path.
  */
 import { NextResponse } from "next/server";
 import { processPendingGoogleReviewEmails } from "@/app/lib/email/googleReviewRunner";
@@ -34,7 +36,7 @@ function timingSafeEqualString(a: string, b: string): boolean {
 
 function authorize(request: Request): boolean {
   const expected = readConfiguredCronSecret();
-  if (!expected) return true;
+  if (!expected) return false;
   const provided = extractProvidedSecret(request);
   if (!provided) return false;
   return timingSafeEqualString(provided, expected);

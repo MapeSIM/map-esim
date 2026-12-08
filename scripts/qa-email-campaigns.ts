@@ -508,6 +508,9 @@ function main() {
   assert.match(service, /email_campaign\.smtp_failure/);
   assert.match(service, /channel: EMAIL_CAMPAIGN_CHANNEL/);
   assert.match(service, /sendChannelMail/);
+  assert.match(service, /claimPendingRecipient|EMAIL_CAMPAIGN_SENDING_CLAIM/);
+  assert.match(service, /errorCode:\s*null/);
+  assert.match(service, /EMAIL_CAMPAIGN_SENDING_CLAIM_STALE_MS/);
   assert.match(service, /email_campaign\.created/);
   assert.match(service, /email_campaign\.test_sent/);
   assert.match(service, /email_campaign\.bulk_started/);
@@ -519,6 +522,7 @@ function main() {
   assert.match(actions, /requireRole\("ADMIN"\)/);
   assert.match(actions, /revalidatePath\("\/admin\/email-campaigns"\)/);
   assert.match(shared, /EMAIL_CAMPAIGN_CHANNEL = "support"/);
+  assert.match(shared, /EMAIL_CAMPAIGN_SENDING_CLAIM = "sending"/);
   assert.match(shared, /campaignCanResendFailed/);
   console.log("   ok");
 

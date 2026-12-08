@@ -221,23 +221,49 @@ export async function sendChannelMail(options: {
 
   const envelopeTo = cc.length ? [to, ...cc] : [to];
 
+  /** Outer race so hung sockets cannot stall the serverless invocation. */
+  const OUTER_SEND_TIMEOUT_MS =
+    SMTP_TRANSPORT_TIMEOUT_MS.connection +
+    SMTP_TRANSPORT_TIMEOUT_MS.greeting +
+    SMTP_TRANSPORT_TIMEOUT_MS.socket +
+    1_500;
+
   try {
-    const info = await transporter.sendMail({
-      from: config.from,
-      replyTo: config.replyTo,
-      to,
-      ...(cc.length ? { cc } : {}),
-      subject,
-      text: options.text,
-      html: options.html,
-      attachments: attachments.length ? attachments : undefined,
-      headers: options.headers,
-      messageId: options.messageId,
-      envelope: {
-        from: config.mailbox,
-        to: envelopeTo,
-      },
-    });
+    const info = await Promise.race([
+      transporter.sendMail({
+        from: config.from,
+        replyTo: config.replyTo,
+        to,
+        ...(cc.length ? { cc } : {}),
+        subject,
+        text: options.text,
+        html: options.html,
+        attachments: attachments.length ? attachments : undefined,
+        headers: options.headers,
+        messageId: options.messageId,
+        envelope: {
+          from: config.mailbox,
+          to: envelopeTo,
+        },
+      }),
+      new Promise<never>((_, reject) => {
+        const timer = setTimeout(() => {
+          closeChannelTransporter(options.channel);
+          reject(
+            Object.assign(new Error("smtp_outer_timeout"), {
+              code: "ETIMEDOUT",
+            })
+          );
+        }, OUTER_SEND_TIMEOUT_MS);
+        if (typeof timer === "object" && timer && "unref" in timer) {
+          try {
+            (timer as NodeJS.Timeout).unref();
+          } catch {
+            /* ignore */
+          }
+        }
+      }),
+    ]);
     const messageId =
       typeof info?.messageId === "string" && info.messageId.trim()
         ? info.messageId.trim().slice(0, 200)

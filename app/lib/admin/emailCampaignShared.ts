@@ -46,6 +46,16 @@ export const EMAIL_CAMPAIGN_RESEND_FAILED_PHRASE = "RESEND FAILED EMAILS";
 export const EMAIL_CAMPAIGN_CHANNEL = "support" as const;
 
 /**
+ * In-flight claim marker written to EmailCampaignRecipient.errorCode while
+ * status stays PENDING. Excluded from batch selection so overlapping runs
+ * cannot double-send. No schema change required.
+ */
+export const EMAIL_CAMPAIGN_SENDING_CLAIM = "sending" as const;
+
+/** Reclaim crash-stuck sending markers older than this (ms). */
+export const EMAIL_CAMPAIGN_SENDING_CLAIM_STALE_MS = 15 * 60 * 1000;
+
+/**
  * Configurable inter-batch delay for SMTP rate limits.
  * Pass process.env.EMAIL_CAMPAIGN_BATCH_DELAY_MS from server code.
  * Invalid / omitted → default. Clamped to 0…EMAIL_CAMPAIGN_BATCH_DELAY_MS_MAX.
