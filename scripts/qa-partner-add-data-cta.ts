@@ -57,16 +57,27 @@ function main() {
   const customerOrders = read("app/lib/orders/customerOrders.ts");
   assert.match(
     customerOrders,
-    /catalog\.state === ["']catalog_unavailable["'][\s\S]*?addDataEligible:\s*true/
+    /catalog\.state === ["']catalog_unavailable["'][\s\S]*?addDataEligible:\s*false/
+  );
+  assert.match(customerOrders, /fetchOffersForCountry/);
+  assert.match(customerOrders, /getBrokerToken/);
+  assert.doesNotMatch(
+    customerOrders,
+    /Soft-allow when the order is otherwise ready/
   );
 
   const customerAddData = read("app/account/orders/[orderId]/add-data/page.tsx");
   assert.match(customerAddData, /humanizeAddDataBlockedReason/);
+  assert.match(customerAddData, /ICCID top-up/);
+  assert.match(customerAddData, /new eSIM \(new ICCID \+ QR\)/);
 
   const partnerAddData = read(
     "app/partner/(portal)/orders/[orderId]/add-data/page.tsx"
   );
   assert.match(partnerAddData, /humanizeAddDataBlockedReason/);
+  assert.match(partnerAddData, /AddDataCheckoutBanner/);
+  assert.match(partnerAddData, /variant="topup"/);
+  assert.match(partnerAddData, /same ICCID/);
 
   const storefront = read("app/components/partner/PartnerStorefrontBuy.tsx");
   assert.match(storefront, /Add More Data/);

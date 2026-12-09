@@ -39,9 +39,11 @@ import {
   type CustomerEsimStatusBadge,
   type CustomerEsimStatusFilter,
 } from "@/app/lib/orders/customerOrderDisplay";
+import { getBrokerToken } from "@/app/lib/vesim/brokerAuth";
 import type { VesimOffer } from "@/app/lib/vesim/offers";
 import {
   extractCountryHintFromOfferId,
+  fetchOffersForCountry,
   fetchPublicOffersForCountry,
   findOfferById,
   normalizeOfferId,
@@ -117,11 +119,25 @@ function resolveCatalogCountryHint(
   );
 }
 
+function topUpLookupFromOffer(match: VesimOffer): CatalogTopUpLookup {
+  const supportTopUpType =
+    typeof match.supportTopUpType === "string" && match.supportTopUpType.trim()
+      ? match.supportTopUpType.trim()
+      : null;
+
+  return {
+    state: "ok",
+    supportTopUp: match.supportTopUp === true,
+    supportTopUpType,
+  };
+}
+
 /**
- * Public browse catalog only (snapshot / cached lists). Soft-fails — never throws to callers.
- * Not used for purchase validation or pricing.
- * Uses snapshot-first / background refresh so order pages are not blocked up to 4s
- * waiting on a stale public-offer refresh.
+ * Resolve supportTopUp for Add More Data eligibility.
+ * Prefers public browse catalog (snapshot / cached). When that is unavailable,
+ * falls back to the same live country offers path used by verifyOfferAuthoritative
+ * so eligibility matches purchase-time verification and soft-allow late failures
+ * are avoided. Soft-fails — never throws to callers.
  */
 export async function lookupOfferTopUpFromCatalog(
   offerIdRaw: string | null | undefined,
@@ -146,29 +162,35 @@ export async function lookupOfferTopUpFromCatalog(
       });
       catalogCache.set(country, offers);
     } catch {
+      offers = null;
       catalogCache.set(country, null);
-      return { state: "catalog_unavailable" };
     }
   }
-  if (offers == null) {
+
+  if (offers != null) {
+    const match = findOfferById(offers, offerId);
+    if (!match) {
+      return { state: "offer_unavailable" };
+    }
+    return topUpLookupFromOffer(match);
+  }
+
+  // Public catalog miss/outage: align with verifyOfferAuthoritative (live).
+  try {
+    const token = await getBrokerToken();
+    const liveOffers = await fetchOffersForCountry(country, token, {
+      stopWhenOfferId: offerId,
+    });
+    catalogCache.set(country, liveOffers);
+    const match = findOfferById(liveOffers, offerId);
+    if (!match) {
+      return { state: "offer_unavailable" };
+    }
+    return topUpLookupFromOffer(match);
+  } catch {
+    catalogCache.set(country, null);
     return { state: "catalog_unavailable" };
   }
-
-  const match = findOfferById(offers, offerId);
-  if (!match) {
-    return { state: "offer_unavailable" };
-  }
-
-  const supportTopUpType =
-    typeof match.supportTopUpType === "string" && match.supportTopUpType.trim()
-      ? match.supportTopUpType.trim()
-      : null;
-
-  return {
-    state: "ok",
-    supportTopUp: match.supportTopUp === true,
-    supportTopUpType,
-  };
 }
 
 export function buildAddDataEligibility(input: {
@@ -219,16 +241,9 @@ export function buildAddDataEligibility(input: {
     };
   }
   if (input.catalog.state === "catalog_unavailable") {
-    // Soft-allow when the order is otherwise ready: public catalog snapshots can
-    // briefly miss while purchase still re-validates supportTopUp authoritatively.
-    if (offerId && providerOrderId) {
-      return {
-        ...base,
-        supportTopUp: true,
-        addDataEligible: true,
-        addDataBlockedReason: null,
-      };
-    }
+    // Block early with a clear reason. lookupOfferTopUpFromCatalog already tried
+    // the live verifyOfferAuthoritative offer path; soft-allowing here only caused
+    // avoidable late failures at prepare/confirm.
     return {
       ...base,
       addDataEligible: false,

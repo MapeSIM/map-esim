@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import AddDataCheckoutBanner from "@/app/components/orders/AddDataCheckoutBanner";
 import PartnerAddDataForm from "@/app/components/partner/PartnerAddDataForm";
 import { requireRole } from "@/app/lib/auth/session";
+import { normalizeIccidLast4ForBanner } from "@/app/lib/esim/addDataCheckoutBannerShared";
 import { humanizeAddDataBlockedReason } from "@/app/lib/esim/addDataPurchaseLabelShared";
 import { getPartnerOwnedOrderDetail } from "@/app/lib/partner/partnerOrders";
 
@@ -10,6 +12,7 @@ export const dynamic = "force-dynamic";
 /**
  * Partner Add More Data review — charges Partner wallet via the existing
  * discount buy pipeline. Browser sends local orderId only.
+ * Partner path is active ICCID top-up only (no expired → new-eSIM branch).
  */
 export default async function PartnerOrderAddDataPage({
   params,
@@ -31,6 +34,7 @@ export default async function PartnerOrderAddDataPage({
   }
 
   const backHref = `/partner/orders/${encodeURIComponent(detail.orderId)}`;
+  const iccidLast4 = normalizeIccidLast4ForBanner(detail.iccid);
 
   return (
     <div className="space-y-6">
@@ -47,6 +51,10 @@ export default async function PartnerOrderAddDataPage({
         </p>
       </div>
 
+      {detail.addDataEligible ? (
+        <AddDataCheckoutBanner variant="topup" iccidLast4={iccidLast4} />
+      ) : null}
+
       <section
         className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-5 sm:px-5"
         role="status"
@@ -54,11 +62,12 @@ export default async function PartnerOrderAddDataPage({
         {detail.addDataEligible ? (
           <>
             <p className="text-sm font-semibold text-[var(--heading)]">
-              Top up this eSIM
+              Top up this eSIM (same ICCID)
             </p>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
-              Same package will be charged from your Partner balance. Data is
-              added to this eSIM — a new eSIM is not created.
+              Same package will be charged from your Partner balance. This is an
+              ICCID top-up — data is added to this eSIM and a new eSIM is not
+              created.
             </p>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
               Plan:{" "}

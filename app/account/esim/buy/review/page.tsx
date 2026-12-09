@@ -153,7 +153,11 @@ export default async function AccountWalletBuyReviewPage({
         </Link>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-[var(--heading)] sm:text-3xl">Checkout</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--text-muted)] sm:text-[15px]">
-          Review your plan and choose how to fund this purchase.
+          {addDataBanner === "topup"
+            ? "Review your ICCID top-up and choose how to fund this purchase. Data is added to your existing eSIM."
+            : addDataBanner === "expired"
+              ? "Review your plan and choose how to fund this purchase. Because the source eSIM expired, checkout issues a new eSIM."
+              : "Review your plan and choose how to fund this purchase."}
         </p>
       </div>
 

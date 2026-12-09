@@ -22,6 +22,7 @@ import {
   evaluateInstantRefundEligibility,
 } from "@/app/lib/admin/instantOrderRefund";
 import type { InstantOrderRefundButtonProps } from "@/app/lib/admin/instantOrderRefundShared";
+import { resolveAddDataPurchaseLabel } from "@/app/lib/esim/addDataPurchaseLabelShared";
 import {
   formatDiscountBpsAsPercent,
   parseDiscountPercentToBps,
@@ -136,6 +137,10 @@ export type PartnerDetailPurchaseStatusFilter =
 export type PartnerDetailPurchaseRow = {
   id: string;
   orderId: string | null;
+  /** True when this purchase was an Add More Data top-up (adddata_ idempotency). */
+  isAddDataPurchase: boolean;
+  /** Source MAP order id when isAddDataPurchase. */
+  addDataSourceOrderId: string | null;
   planLabel: string;
   destinationLabel: string;
   dataAllowanceLabel: string;
@@ -770,6 +775,7 @@ export async function getPartnerDetail(
         status: true,
         createdAt: true,
         orderId: true,
+        idempotencyKey: true,
         providerOrderId: true,
         providerResultKind: true,
         debitTransactionId: true,
@@ -935,6 +941,9 @@ export async function getPartnerDetail(
       const latestAttempt = purchase.paymentAttempts[0] ?? null;
       const amountLabel = formatUsdCents(purchase.partnerChargeCents);
       const orderId = (purchase.orderId ?? "").trim() || null;
+      const addDataPurchase = resolveAddDataPurchaseLabel(
+        purchase.idempotencyKey
+      );
       const alreadyRefunded =
         purchase.status === PartnerEsimPurchaseStatus.FAILED_REFUNDED ||
         Boolean((purchase.refundTransactionId ?? "").trim());
@@ -951,6 +960,8 @@ export async function getPartnerDetail(
       return {
         id: purchase.id,
         orderId,
+        isAddDataPurchase: addDataPurchase.isAddDataPurchase,
+        addDataSourceOrderId: addDataPurchase.addDataSourceOrderId,
         planLabel: partnerPurchasePlanLabel(purchase),
         destinationLabel: partnerPurchaseDestinationLabel(purchase),
         dataAllowanceLabel: partnerPurchaseStoredLabel(purchase.dataAllowance),

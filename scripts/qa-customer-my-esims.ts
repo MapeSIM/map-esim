@@ -197,7 +197,7 @@ function main() {
   assert.match(helpLinks, /href="\/install\/android"/);
   assert.match(orderCard, /customerEsimStatusLabel/);
   assert.match(detailPage, /customerEsimStatusLabel/);
-  assert.match(detailView, /CustomerEsimInstallHelpLinks/);
+  assert.match(detailView, /CustomerEsimInstallPanel/);
   assert.match(detailView, /CustomerOrderDetailView|EsimOrderDetailCard/);
   assert.match(ordersLib, /statusLabel:\s*customerEsimStatusLabel\(statusBadge\)/);
   assert.doesNotMatch(ordersLib, /statusLabel:\s*statusBadge,/);
@@ -222,8 +222,8 @@ function main() {
   );
   console.log("PASS orders_lib_local_db_only");
 
-  assert.match(detailView, /IccidRevealPanel/);
   assert.match(detailView, /CustomerEsimInstallPanel/);
+  assert.match(installPanel, /IccidRevealPanel/);
   assert.match(detailPage, /notFound/);
   assert.match(detailPage, /CustomerOrderDetailView/);
   assert.match(detailCard, /Order Refunded/);
@@ -247,26 +247,23 @@ function main() {
   );
   assert.match(installLib, /FAILED_REFUNDED/);
   assert.match(installLib, /RECONCILIATION_REQUIRED/);
-  assert.match(installPanel, /Install eSIM|SMART_INSTALL_BUTTON_LABEL/);
-  assert.match(installPanel, /Install the eSIM only when you are ready to use it/);
+  assert.match(installPanel, /Install Your eSIM|SmartInstallEsimButton/);
   assert.match(installPanel, /CustomerEsimInstallHelpLinks/);
   assert.match(installPanel, /Order refunded/);
-  assert.match(installPanel, /EsimInstallExperience/);
+  assert.match(installPanel, /IccidRevealPanel/);
   assert.doesNotMatch(installPanel, /Add data to this eSIM/i);
-  assert.match(installPanel, /hasInstallHashIntent|location\.hash/);
-  assert.match(installPanel, /autoOpenStarted/);
   assert.match(installPanel, /loadInstall\(\)/);
-  // Auto-open only when hash intent is present — not on every mount.
+  // Eligible orders permanently surface QR/install (no hash-intent gate).
   assert.match(
     installPanel,
-    /if \(!hasInstallHashIntent\(\)\) return;|hasInstallHashIntent\(\)/
+    /if \(isRefunded \|\| !installEligible \|\| data \|\| loading\) return;/
   );
   assert.doesNotMatch(
     installPanel,
     /searchParams\.(get|has)\([`'"](lpa|qrValue|activationCode|carddata)/i
   );
   console.log("PASS install_on_demand_and_refund_guards");
-  console.log("PASS install_hash_intent_auto_open_once");
+  console.log("PASS install_permanent_surface_once_eligible");
 
   const usageLib = read("app/lib/orders/customerEsimUsage.ts");
   const usageApi = read("app/api/account/orders/[orderId]/usage/route.ts");
@@ -340,11 +337,13 @@ function main() {
   assert.match(addDataPage, /isCustomerSourceOrderExpiredForAddData/);
   assert.match(addDataPage, /canContinueExpiredFresh|expired_fresh|sourceExpired/);
   assert.match(addDataBannerShared, /Adding Data to Existing eSIM/);
+  assert.match(addDataBannerShared, /ICCID top-up/);
   assert.match(
     addDataBannerShared,
     /This eSIM has Expired and cannot be recharged/
   );
-  assert.match(addDataBannerShared, /create a new eSIM instead of topping up/);
+  assert.match(addDataBannerShared, /brand-new eSIM with a new QR/);
+  assert.match(addDataBannerShared, /will not top up the expired ICCID/);
   assert.match(addDataBannerUi, /data-add-data-banner="topup"/);
   assert.match(addDataBannerUi, /data-add-data-banner="expired"/);
   assert.match(reviewPage, /AddDataCheckoutBanner/);

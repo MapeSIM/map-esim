@@ -102,8 +102,8 @@ export default async function AccountOrderAddDataPage({
             </p>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
               {sourceExpired
-                ? "You will review pricing and pay with your existing wallet checkout. A new eSIM will be created."
-                : "You will review pricing and pay with your existing wallet checkout. Data is added to this eSIM — a new eSIM is not created."}
+                ? "You will review pricing and pay with your existing wallet checkout. Because this eSIM is expired, a new eSIM (new ICCID + QR) will be created — this is not an ICCID top-up."
+                : "You will review pricing and pay with your existing wallet checkout. This is an ICCID top-up: data is added to this eSIM — a new eSIM is not created."}
             </p>
             {showError ? (
               <p

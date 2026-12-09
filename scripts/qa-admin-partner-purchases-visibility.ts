@@ -104,6 +104,16 @@ function main() {
   );
   assert.match(page, />\s*View\s*</);
   assert.match(lib, /orderId:\s*string\s*\|\s*null/);
+  assert.match(lib, /resolveAddDataPurchaseLabel/);
+  assert.match(lib, /idempotencyKey:\s*true/);
+  assert.match(lib, /isAddDataPurchase:\s*boolean/);
+  assert.match(lib, /addDataSourceOrderId:\s*string\s*\|\s*null/);
+  assert.match(page, /AddDataPurchaseBadge/);
+  assert.match(page, /purchase\.isAddDataPurchase/);
+  assert.match(
+    page,
+    /\/admin\/orders\/\$\{encodeURIComponent\(purchase\.addDataSourceOrderId\)\}/
+  );
   console.log("   ok");
 
   console.log("5) Server-side pagination + filter preserved");

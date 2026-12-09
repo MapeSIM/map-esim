@@ -12,9 +12,14 @@ import {
 type Props = {
   /** MAP local order id only — never VeSIM provider ids. */
   orderId: string;
+  /** Idle button label — partner Add More Data is always an active ICCID top-up. */
+  buttonLabel?: string;
 };
 
-export default function PartnerAddDataForm({ orderId }: Props) {
+export default function PartnerAddDataForm({
+  orderId,
+  buttonLabel = "Confirm top-up on this eSIM",
+}: Props) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(
     startPartnerAddDataCheckoutAction,
@@ -69,7 +74,7 @@ export default function PartnerAddDataForm({ orderId }: Props) {
         {pending ? (
           <BrandPendingLabel label="Processing…" />
         ) : (
-          "Confirm Add More Data"
+          buttonLabel
         )}
       </button>
     </form>

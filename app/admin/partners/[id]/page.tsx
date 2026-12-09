@@ -7,6 +7,7 @@ import { PartnerInviteResendPanel } from "@/app/components/admin/PartnerInviteRe
 import { PartnerNameEditPanel } from "@/app/components/admin/PartnerNameEditPanel";
 import { PartnerStatusPanel } from "@/app/components/admin/PartnerStatusPanel";
 import { PartnerWalletPanel } from "@/app/components/admin/PartnerWalletPanel";
+import { AddDataPurchaseBadge } from "@/app/components/orders/AddDataPurchaseBadge";
 import { loadAdminAccess } from "@/app/lib/admin/adminPermissionAccess";
 import { hasAdminPermission } from "@/app/lib/admin/adminPermissions";
 import { requireRole } from "@/app/lib/auth/session";
@@ -460,7 +461,19 @@ export default async function AdminPartnerDetailPage({
                     {purchase.createdAtLabel}
                   </td>
                   <td className="px-3 py-3 text-[var(--heading)]">
-                    {purchase.planLabel}
+                    <div className="flex flex-col gap-1.5">
+                      <span>{purchase.planLabel}</span>
+                      {purchase.isAddDataPurchase ? (
+                        <AddDataPurchaseBadge
+                          isAddDataPurchase
+                          sourceOrderHref={
+                            purchase.addDataSourceOrderId
+                              ? `/admin/orders/${encodeURIComponent(purchase.addDataSourceOrderId)}`
+                              : null
+                          }
+                        />
+                      ) : null}
+                    </div>
                   </td>
                   <td className="px-3 py-3 text-[var(--heading)]">
                     {purchase.destinationLabel}
