@@ -26,6 +26,12 @@ const staticRoutes: StaticRoute[] = [
     changeFrequency: "monthly",
     priority: 0.7,
   },
+  {
+    path: "/esim-for-non-pta-phones",
+    changeFrequency: "weekly",
+    priority: 0.85,
+  },
+  { path: "/esim-for-umrah", changeFrequency: "weekly", priority: 0.85 },
   { path: "/install/iphone", changeFrequency: "monthly", priority: 0.7 },
   { path: "/install/android", changeFrequency: "monthly", priority: 0.7 },
   { path: "/privacy-policy", changeFrequency: "yearly", priority: 0.3 },

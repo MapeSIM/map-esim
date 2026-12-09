@@ -26,7 +26,7 @@ const homeTitle = `Buy Travel eSIM Online | ${BRAND_NAME}`;
 const homeDescription = `Get travel data eSIM plans for destinations worldwide. Compare coverage, buy online, and install instantly with QR — stay connected abroad with ${BRAND_NAME}.`;
 
 export const metadata: Metadata = {
-  title: homeTitle,
+  title: { absolute: homeTitle },
   description: homeDescription,
   alternates: { canonical: homeCanonical },
   ...publicPageShareMeta({

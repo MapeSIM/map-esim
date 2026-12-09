@@ -10,7 +10,7 @@ const description = `How ${BRAND_NAME} uses cookies and similar technologies.`;
 const canonical = absoluteCanonical("/cookie-policy");
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

@@ -22,7 +22,7 @@ const description =
 const canonical = absoluteCanonical("/contact");
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

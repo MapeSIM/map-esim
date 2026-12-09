@@ -10,7 +10,7 @@ const description =
   "Install your MAP eSIM on Android using the QR code from your order email or success page.";
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

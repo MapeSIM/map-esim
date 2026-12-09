@@ -22,7 +22,7 @@ const description =
   "Get help with MAP eSIM installation, activation, orders, wallet balance and travel connectivity.";
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

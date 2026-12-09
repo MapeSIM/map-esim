@@ -12,7 +12,7 @@ const description =
 const canonical = absoluteCanonical("/device-compatibility");
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

@@ -582,8 +582,18 @@ export default function WalletPurchaseConfirmForm({
   const customerWhatsAppDigits = customerWhatsAppParsed.ok
     ? customerWhatsAppParsed.digits
     : null;
-  const showRewardsSection =
-    Math.max(0, Math.trunc(Number(review.rewardPointsBalance))) >= 100;
+  const rewardPointsBalance = Math.max(
+    0,
+    Math.trunc(Number(review.rewardPointsBalance))
+  );
+  const rewardPointsToUnlock = Math.max(
+    0,
+    Math.trunc(Number(review.rewardPointsToUnlock))
+  );
+  // Always surface rewards copy at checkout; toggle only when eligible (≥100).
+  const showRewardsSection = true;
+  const showRewardsUnlockCopy =
+    !review.rewardEligible && rewardPointsToUnlock > 0;
   const onlinePaymentLabel = simpaisaCheckout
     ? "Online payment (JazzCash / Easypaisa)"
     : "Online payment";
@@ -1009,27 +1019,51 @@ export default function WalletPurchaseConfirmForm({
                 Rewards
               </h2>
               <p className="mt-2 text-sm text-[var(--text-muted)]">
-                {review.rewardPointsBalanceLabel} points available (
-                <CheckoutMoney exactSimpaisaPkrCharge={simpaisaCheckout} cents={review.rewardPointsBalance} />)
+                {review.rewardPointsBalanceLabel} points available
+                {rewardPointsBalance > 0 ? (
+                  <>
+                    {" "}
+                    (
+                    <CheckoutMoney
+                      exactSimpaisaPkrCharge={simpaisaCheckout}
+                      cents={review.rewardPointsBalance}
+                    />
+                    )
+                  </>
+                ) : null}
               </p>
-              <label
-                htmlFor={useRewardsId}
-                className="mt-3 flex items-center gap-2.5 text-sm text-[var(--heading)]"
-              >
-                <input
-                  id={useRewardsId}
-                  name="useRewards"
-                  type="checkbox"
-                  value="on"
-                  checked={useRewards}
-                  onChange={(event) =>
-                    onUseRewardsChange(event.target.checked)
-                  }
-                  disabled={busy}
-                  className="shrink-0"
-                />
-                <span>Use rewards</span>
-              </label>
+              {showRewardsUnlockCopy ? (
+                <p className="mt-2 text-sm font-medium text-[var(--heading)]">
+                  {rewardPointsToUnlock} more{" "}
+                  {rewardPointsToUnlock === 1 ? "point" : "points"} to unlock $1
+                  off at checkout.
+                </p>
+              ) : null}
+              {!rewardsDisabled ? (
+                <label
+                  htmlFor={useRewardsId}
+                  className="mt-3 flex items-center gap-2.5 text-sm text-[var(--heading)]"
+                >
+                  <input
+                    id={useRewardsId}
+                    name="useRewards"
+                    type="checkbox"
+                    value="on"
+                    checked={useRewards}
+                    onChange={(event) =>
+                      onUseRewardsChange(event.target.checked)
+                    }
+                    disabled={busy}
+                    className="shrink-0"
+                  />
+                  <span>Use rewards</span>
+                </label>
+              ) : (
+                <p className="mt-2 text-xs text-[var(--text-muted)]">
+                  100 points = $1 reward. Earn points on eSIM purchases and Add
+                  More Data top-ups.
+                </p>
+              )}
             </section>
           ) : null}
 

@@ -107,7 +107,7 @@ function main() {
   console.log("3) False noindex path only when unresolved");
   assert.match(
     layout,
-    /title:\s*`Destination not found \| \$\{BRAND_NAME\}`/
+    /title:\s*\{\s*absolute:\s*`Destination not found \| \$\{BRAND_NAME\}`\s*\}/
   );
   assert.match(layout, /robots:\s*\{\s*index:\s*false/);
   assert.doesNotMatch(seoCatalog, /mergeDestinations|dedupeDestinations/);

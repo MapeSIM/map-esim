@@ -19,7 +19,7 @@ export async function generateMetadata({
   const id = typeof rawId === "string" ? rawId.trim() : "";
   if (!id) {
     return {
-      title: `eSIM Destination | ${BRAND_NAME}`,
+      title: { absolute: `eSIM Destination | ${BRAND_NAME}` },
       robots: { index: false, follow: false },
     };
   }
@@ -27,7 +27,7 @@ export async function generateMetadata({
   const destination = await resolveDestinationForSeo(id);
   if (!destination) {
     return {
-      title: `Destination not found | ${BRAND_NAME}`,
+      title: { absolute: `Destination not found | ${BRAND_NAME}` },
       description: "This eSIM destination is not available.",
       robots: { index: false, follow: false },
     };
@@ -43,7 +43,7 @@ export async function generateMetadata({
   });
 
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical },
     ...publicPageShareMeta({ title, description, url: canonical }),

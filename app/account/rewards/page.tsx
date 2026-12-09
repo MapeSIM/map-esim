@@ -1,5 +1,7 @@
 import { Gift } from "lucide-react";
+import ReferralShareCard from "@/app/components/account/ReferralShareCard";
 import { requireRole } from "@/app/lib/auth/session";
+import { getCustomerReferralSummary } from "@/app/lib/referrals/referralRead";
 import { getCustomerRewardSummary } from "@/app/lib/rewards/rewardRead";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +15,15 @@ export default async function AccountRewardsPage() {
     summary = null;
   }
 
+  let referralSummary: Awaited<
+    ReturnType<typeof getCustomerReferralSummary>
+  > = null;
+  try {
+    referralSummary = await getCustomerReferralSummary(user.id);
+  } catch {
+    referralSummary = null;
+  }
+
   if (!summary) {
     return (
       <div className="space-y-4">
@@ -20,6 +31,15 @@ export default async function AccountRewardsPage() {
         <p className="text-sm text-[var(--heading)]" role="status">
           Rewards are temporarily unavailable. Please refresh shortly.
         </p>
+        {referralSummary ? (
+          <ReferralShareCard
+            shareUrl={referralSummary.shareUrl}
+            code={referralSummary.code}
+            title={referralSummary.cardTitle}
+            subtitle={referralSummary.cardSubtitle}
+            rewardCopy={referralSummary.rewardCopy}
+          />
+        ) : null}
       </div>
     );
   }
@@ -29,7 +49,8 @@ export default async function AccountRewardsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Rewards</h1>
         <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Earn points on completed customer eSIM purchases.
+          Earn points on completed customer eSIM purchases and Add More Data
+          top-ups.
         </p>
       </div>
 
@@ -58,6 +79,16 @@ export default async function AccountRewardsPage() {
           </div>
         </div>
       </section>
+
+      {referralSummary ? (
+        <ReferralShareCard
+          shareUrl={referralSummary.shareUrl}
+          code={referralSummary.code}
+          title={referralSummary.cardTitle}
+          subtitle={referralSummary.cardSubtitle}
+          rewardCopy={referralSummary.rewardCopy}
+        />
+      ) : null}
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-4 sm:px-5">
         <h2 className="text-base font-bold text-[var(--heading)]">History</h2>

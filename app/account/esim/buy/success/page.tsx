@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Star } from "lucide-react";
+import { Gift, Star } from "lucide-react";
 import { OrderFundingSource } from "@prisma/client";
+import ReferralShareCard from "@/app/components/account/ReferralShareCard";
 import { requireRole } from "@/app/lib/auth/session";
 import { getCompletedWalletPurchase } from "@/app/lib/esim/walletPurchaseRead";
+import { getCustomerReferralSummary } from "@/app/lib/referrals/referralRead";
+import { getCompletedPurchaseRewardPoints } from "@/app/lib/rewards/rewardRead";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +65,25 @@ export default async function AccountWalletBuySuccessPage({
     paymentProvider: purchase.paymentProvider,
   });
 
+  let pointsEarned = 0;
+  try {
+    pointsEarned = await getCompletedPurchaseRewardPoints(
+      user.id,
+      purchaseId
+    );
+  } catch {
+    pointsEarned = 0;
+  }
+
+  let referralSummary: Awaited<
+    ReturnType<typeof getCustomerReferralSummary>
+  > = null;
+  try {
+    referralSummary = await getCustomerReferralSummary(user.id);
+  } catch {
+    referralSummary = null;
+  }
+
   // Add Data: deep-link the parent eSIM with a one-shot live usage pull so the
   // data bar is not stuck on the pre-top-up depleted cache.
   const detailOrderId =
@@ -76,6 +98,47 @@ export default async function AccountWalletBuySuccessPage({
         <h1 className="text-2xl font-bold tracking-tight">Purchase completed</h1>
         <p className="mt-2 text-sm text-[var(--text-muted)]">{subtitle}</p>
       </div>
+
+      {pointsEarned > 0 ? (
+        <section
+          className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-4 sm:px-5"
+          role="status"
+          aria-label="Rewards earned"
+        >
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)]">
+              <Gift className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[var(--heading)]">
+                You earned {pointsEarned}{" "}
+                {pointsEarned === 1 ? "point" : "points"}
+              </p>
+              <p className="mt-1 text-sm text-[var(--text-muted)]">
+                Rewards points are added after a completed eSIM purchase. Use
+                them at checkout when you have at least 100 points (100 points =
+                $1).
+              </p>
+              <Link
+                href="/account/rewards"
+                className="mt-2 inline-flex text-sm font-semibold text-[var(--accent-strong)] underline-offset-2 hover:underline"
+              >
+                View Rewards
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {referralSummary ? (
+        <ReferralShareCard
+          shareUrl={referralSummary.shareUrl}
+          code={referralSummary.code}
+          title={referralSummary.cardTitle}
+          subtitle={referralSummary.cardSubtitle}
+          rewardCopy={referralSummary.rewardCopy}
+        />
+      ) : null}
 
       <dl className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 sm:px-5">
         <div className="grid gap-1 border-b border-[var(--border)] py-3 sm:grid-cols-[180px_1fr]">

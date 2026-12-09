@@ -56,6 +56,12 @@ export function buildCountrySeoDescription(input: {
   if (slug === "malaysia") {
     return `Get instant travel eSIM for Malaysia from ${BRAND_NAME}. Smooth 4G/5G mobile data coverage for Kuala Lumpur and holiday travel.`;
   }
+  if (slug === "united kingdom" || slug === "uk") {
+    return `Buy travel eSIM for the United Kingdom from ${BRAND_NAME}. Fast data for London, Manchester, Edinburgh and UK travel — instant QR delivery, no SIM swap.`;
+  }
+  if (slug === "united states" || slug === "usa" || slug === "us") {
+    return `Buy travel eSIM for the USA from ${BRAND_NAME}. Reliable 4G/5G data for New York, California, Texas and nationwide travel with instant QR install.`;
+  }
 
   if (kind === "regional") {
     return `Compare ${label} regional travel eSIM plans from ${BRAND_NAME}. Review data amounts and validity, then buy online and install by QR before you travel.`;
@@ -242,6 +248,180 @@ export function buildCountrySeoContent(
         { name: "Home", path: "/" },
         { name: "Destinations", path: "/countries" },
         { name: "Malaysia eSIM", path: input.path },
+      ],
+    };
+  }
+
+  // 7. United Kingdom
+  if (slug === "united kingdom" || slug === "uk") {
+    return {
+      introTitle: "Best Travel eSIM for the United Kingdom",
+      intro:
+        "Stay online across London, Manchester, Edinburgh, and the rest of the UK with a high-speed travel eSIM from MAP eSIM. Ideal for tourism, study trips, and business travel without expensive UK roaming from your home carrier.",
+      whyTitle: "Why choose MAP eSIM for the United Kingdom",
+      whyItems: [
+        {
+          title: "Nationwide city coverage",
+          description:
+            "Use mobile data for Tube maps, ride-hailing, and work apps across major UK cities and tourist regions.",
+        },
+        {
+          title: "Avoid UK roaming bills",
+          description:
+            "Skip unpredictable international roaming charges with clear prepaid data packages priced up front.",
+        },
+        {
+          title: "Instant QR delivery",
+          description:
+            "Receive install details by email and in My eSIMs as soon as checkout completes successfully.",
+        },
+        {
+          title: "Install before you fly",
+          description:
+            "Set up over Wi-Fi at home, then enable the eSIM line when you land in the UK.",
+        },
+      ],
+      stepsTitle: "How to activate your UK eSIM",
+      steps: [
+        {
+          title: "Choose a UK plan",
+          description:
+            "Select data and validity that match your England, Scotland, Wales, or Northern Ireland itinerary.",
+        },
+        {
+          title: "Complete checkout",
+          description:
+            "Confirm the verified offer and pay. Order details appear in your account when delivery succeeds.",
+        },
+        {
+          title: "Install over Wi-Fi",
+          description:
+            "Scan the QR or enter manual details before departure so you are ready on arrival.",
+        },
+        {
+          title: "Enable data in the UK",
+          description:
+            "Turn on the eSIM line and data roaming if required, then connect for maps and messaging.",
+        },
+      ],
+      faqs: [
+        {
+          question: "Does a UK eSIM work in London and other cities?",
+          answer:
+            "Yes. MAP eSIM United Kingdom plans are intended for nationwide partner coverage including London and other major cities. Exact speeds vary by local network conditions.",
+        },
+        {
+          question: "Can I use the UK eSIM for work and study trips?",
+          answer:
+            "Yes. Travelers use UK eSIM data for email, maps, video calls, and campus or coworking Wi-Fi backups while keeping their home number on the physical SIM when dual-SIM allows it.",
+        },
+        {
+          question: "When should I install my UK eSIM?",
+          answer:
+            "Install before travel over Wi-Fi. Keep the profile ready, then enable mobile data after you arrive in the United Kingdom if your plan requires roaming to be switched on.",
+        },
+        {
+          question: "Do I need an unlocked phone for a UK eSIM?",
+          answer:
+            "Yes in most cases. Your device must support eSIM and is normally carrier-unlocked so it can join UK partner networks.",
+        },
+        {
+          question: "How do I get the QR code?",
+          answer:
+            "Open My eSIMs after purchase and choose Install eSIM, or use the installation email when delivery succeeds.",
+        },
+      ],
+      breadcrumbs: [
+        { name: "Home", path: "/" },
+        { name: "Destinations", path: "/countries" },
+        { name: "United Kingdom eSIM", path: input.path },
+      ],
+    };
+  }
+
+  // 8. United States
+  if (slug === "united states" || slug === "usa" || slug === "us") {
+    return {
+      introTitle: "Best Travel eSIM for the United States",
+      intro:
+        "Travel the USA with a high-speed data eSIM from MAP eSIM. Stay connected in New York, Los Angeles, Chicago, Miami, and across states without buying a local US SIM at the airport.",
+      whyTitle: "Why choose MAP eSIM for the United States",
+      whyItems: [
+        {
+          title: "Coast-to-coast travel data",
+          description:
+            "Use partner networks for city hopping, road trips, and layover connectivity across the United States.",
+        },
+        {
+          title: "No airport SIM queues",
+          description:
+            "Install digitally before or after landing — no kiosk lines or passport photocopies for a tourist SIM.",
+        },
+        {
+          title: "Clear prepaid pricing",
+          description:
+            "Compare data and validity up front instead of surprise US roaming charges from your home carrier.",
+        },
+        {
+          title: "Keep your home number",
+          description:
+            "On dual-SIM phones, keep your physical SIM for calls/SMS while the eSIM handles mobile data.",
+        },
+      ],
+      stepsTitle: "How to activate your USA eSIM",
+      steps: [
+        {
+          title: "Choose a USA plan",
+          description:
+            "Pick a data package that fits your US trip length — city break, multi-state tour, or extended stay.",
+        },
+        {
+          title: "Complete checkout",
+          description:
+            "Pay securely. Checkout verifies the live offer ID before creating your order.",
+        },
+        {
+          title: "Install the eSIM",
+          description:
+            "Scan the QR over Wi-Fi before departure or after you arrive, following the iPhone or Android guide.",
+        },
+        {
+          title: "Connect in the USA",
+          description:
+            "Enable the eSIM line and data roaming if required, then use maps, rideshare, and messaging nationwide.",
+        },
+      ],
+      faqs: [
+        {
+          question: "Does the USA eSIM work in New York and California?",
+          answer:
+            "Yes. United States plans are designed for broad partner coverage including major metros such as New York and California. Coverage and speed depend on the local network at each location.",
+        },
+        {
+          question: "Can visitors from Pakistan use a USA travel eSIM?",
+          answer:
+            "Yes. Travelers from Pakistan and other countries buy USA eSIM plans for tourism, study, and business trips. Confirm your phone supports eSIM and is unlocked before purchase.",
+        },
+        {
+          question: "Should I install before flying to the USA?",
+          answer:
+            "Installing over Wi-Fi before travel is recommended so you can enable data quickly after landing without relying on airport Wi-Fi.",
+        },
+        {
+          question: "Will my WhatsApp number stay the same?",
+          answer:
+            "WhatsApp is tied to your account, not the travel eSIM. Many travelers keep their existing WhatsApp number while using the USA eSIM for mobile data.",
+        },
+        {
+          question: "What if I need more data in the USA?",
+          answer:
+            "If your original eSIM supports Add More Data, you can top up from My eSIMs. Otherwise buy another USA plan from this destination page.",
+        },
+      ],
+      breadcrumbs: [
+        { name: "Home", path: "/" },
+        { name: "Destinations", path: "/countries" },
+        { name: "United States eSIM", path: input.path },
       ],
     };
   }

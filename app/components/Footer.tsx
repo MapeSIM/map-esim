@@ -32,6 +32,7 @@ const columns = [
     links: [
       { label: "All Countries", href: "/countries?filter=Country" },
       { label: "Pakistan", href: PAKISTAN_DESTINATION_PATH },
+      { label: "eSIM for Umrah", href: "/esim-for-umrah" },
       { label: "Regional Plans", href: "/countries?filter=Regional" },
       { label: "Global Plans", href: "/countries?filter=Global" },
     ],
@@ -40,6 +41,7 @@ const columns = [
     title: "Support",
     links: [
       { label: "Support Center", href: "/support" },
+      { label: "eSIM for Non-PTA Phones", href: "/esim-for-non-pta-phones" },
       { label: "iPhone Installation", href: "/install/iphone" },
       { label: "Android Installation", href: "/install/android" },
       { label: "Account Orders", href: "/account/orders" },

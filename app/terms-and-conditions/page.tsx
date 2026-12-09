@@ -10,7 +10,7 @@ const description = `Terms of use for ${BRAND_NAME} websites, customer accounts,
 const canonical = absoluteCanonical("/terms-and-conditions");
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

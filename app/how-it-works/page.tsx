@@ -28,7 +28,7 @@ const description =
 const canonical = absoluteCanonical("/how-it-works");
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

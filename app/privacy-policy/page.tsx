@@ -10,7 +10,7 @@ const description = `How ${BRAND_NAME} collects, uses and protects personal info
 const canonical = absoluteCanonical("/privacy-policy");
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),

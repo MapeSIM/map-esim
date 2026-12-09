@@ -486,7 +486,8 @@ export default function CustomerEsimUsagePanel({
                     <div className="mt-3.5 border-t border-[var(--border)] pt-3.5">
                       <p className="text-sm text-[var(--text-muted)]">
                         Need more data on this eSIM? Top up the same package —
-                        a new eSIM is not created.
+                        a new eSIM is not created. Completed top-ups also earn
+                        Rewards points.
                       </p>
                       <Link
                         href={addDataHref}

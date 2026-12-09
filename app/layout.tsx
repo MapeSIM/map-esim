@@ -36,7 +36,10 @@ const googleSiteVerification =
 export const metadata: Metadata = {
   metadataBase: new URL(BRAND_SITE_URL),
   applicationName: BRAND_NAME,
-  title: BRAND_NAME,
+  title: {
+    default: BRAND_NAME,
+    template: `%s | ${BRAND_NAME}`,
+  },
   description: BRAND_TAGLINE,
   ...(googleSiteVerification
     ? { verification: { google: googleSiteVerification } }
@@ -53,6 +56,7 @@ export const metadata: Metadata = {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
   },
+  // Do not set openGraph.url here — child pages set per-route absolute URLs.
   openGraph: {
     title: BRAND_NAME,
     description: BRAND_TAGLINE,

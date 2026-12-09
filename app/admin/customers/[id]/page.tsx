@@ -15,6 +15,7 @@ import { getAdminCustomerRecentOrders } from "@/app/lib/admin/orders";
 import { getAdminCustomerRecentTopups } from "@/app/lib/admin/topups";
 import { getAdminCustomerWalletSummary } from "@/app/lib/admin/wallet";
 import { requireRole } from "@/app/lib/auth/session";
+import { getAdminCustomerRewardSummary } from "@/app/lib/rewards/rewardRead";
 import { ADMIN_DEBIT_MIN_CENTS } from "@/app/lib/wallet/amount";
 
 export const dynamic = "force-dynamic";
@@ -135,6 +136,14 @@ export default async function AdminCustomerDetailPage({
     recentOrders = await getAdminCustomerRecentOrders(detail.id);
   } catch {
     ordersUnavailable = true;
+  }
+
+  let rewards: Awaited<ReturnType<typeof getAdminCustomerRewardSummary>> = null;
+  let rewardsUnavailable = false;
+  try {
+    rewards = await getAdminCustomerRewardSummary(detail.id);
+  } catch {
+    rewardsUnavailable = true;
   }
 
   return (
@@ -443,6 +452,104 @@ export default async function AdminCustomerDetailPage({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="min-w-0 w-full max-w-full space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Rewards</h2>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Read-only points balance and ledger — same rules as the customer
+            Rewards page. Viewing never changes earn or redeem behavior.
+          </p>
+        </div>
+
+        {rewardsUnavailable ? (
+          <div className={UNAVAILABLE_CLASS} role="status">
+            <p className="text-sm font-medium text-[var(--heading)]">
+              Rewards data is temporarily unavailable. Please refresh shortly.
+            </p>
+          </div>
+        ) : rewards ? (
+          <>
+            <dl className={CARD_CLASS}>
+              <DetailRow
+                label="Points balance"
+                value={
+                  <span className="tabular-nums">
+                    {rewards.pointsBalanceLabel}{" "}
+                    <span className="font-semibold text-[var(--text-soft)]">
+                      points
+                    </span>
+                  </span>
+                }
+              />
+              <DetailRow
+                label="Reward value"
+                value={`${rewards.rewardValueLabel} USD`}
+              />
+              <DetailRow label="Rate" value={rewards.rateCopy} />
+              <DetailRow label="Status" value={rewards.statusCopy} />
+              <DetailRow
+                label="Lifetime earned"
+                value={`${rewards.lifetimeEarnedLabel} points`}
+              />
+              <DetailRow
+                label="Lifetime redeemed"
+                value={`${rewards.lifetimeRedeemedLabel} points`}
+              />
+            </dl>
+
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold text-[var(--heading)]">
+                Reward history
+              </h3>
+              {rewards.history.length === 0 ? (
+                <div className={EMPTY_CLASS}>
+                  No rewards earned yet. Points are added after a completed eSIM
+                  purchase.
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {rewards.history.map((row) => (
+                    <li key={row.id} className={LIST_CARD_CLASS}>
+                      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-semibold text-[var(--heading)]">
+                            {row.label}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {row.dateLabel}
+                          </p>
+                          {row.orderId && canViewOrders ? (
+                            <AdminButton
+                              href={`/admin/orders/${encodeURIComponent(row.orderId)}`}
+                              variant="ghost"
+                              size="sm"
+                              className="mt-1"
+                            >
+                              View order
+                            </AdminButton>
+                          ) : row.orderId ? (
+                            <p className="font-mono text-xs text-[var(--text-soft)] break-all">
+                              Order {row.orderId}
+                            </p>
+                          ) : null}
+                        </div>
+                        <p className="shrink-0 text-sm font-semibold tabular-nums text-[var(--heading)]">
+                          {row.pointsLabel}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className={EMPTY_CLASS}>
+            No rewards account data for this customer.
+          </div>
         )}
       </section>
 

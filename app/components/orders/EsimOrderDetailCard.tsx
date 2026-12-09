@@ -649,13 +649,18 @@ export default function EsimOrderDetailCard({
             ) : null}
 
             {showAddData ? (
-              <Link
-                href={addDataHref!}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#00F05A] px-4 text-sm font-bold text-[#061A33] shadow-[0_10px_24px_rgba(0,240,90,0.28)] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B8E6]"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add data to this eSIM
-              </Link>
+              <div className="w-full space-y-2">
+                <Link
+                  href={addDataHref!}
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#00F05A] px-4 text-sm font-bold text-[#061A33] shadow-[0_10px_24px_rgba(0,240,90,0.28)] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B8E6]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add data to this eSIM
+                </Link>
+                <p className="text-center text-xs text-white/55">
+                  Top-ups earn Rewards points (100 points = $1).
+                </p>
+              </div>
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2">

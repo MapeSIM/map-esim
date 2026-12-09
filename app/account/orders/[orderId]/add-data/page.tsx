@@ -105,6 +105,10 @@ export default async function AccountOrderAddDataPage({
                 ? "You will review pricing and pay with your existing wallet checkout. Because this eSIM is expired, a new eSIM (new ICCID + QR) will be created — this is not an ICCID top-up."
                 : "You will review pricing and pay with your existing wallet checkout. This is an ICCID top-up: data is added to this eSIM — a new eSIM is not created."}
             </p>
+            <p className="mt-2 text-sm text-[var(--text-muted)]">
+              Completed purchases earn Rewards points (100 points = $1) you can
+              use on a later checkout.
+            </p>
             {showError ? (
               <p
                 className="mt-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger-text)]"

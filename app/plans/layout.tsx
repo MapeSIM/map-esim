@@ -9,7 +9,7 @@ const description =
   "Browse MAP eSIM plans and choose travel data that fits your trip.";
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical },
   ...publicPageShareMeta({ title, description, url: canonical }),
