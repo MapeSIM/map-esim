@@ -3,11 +3,22 @@
  * Safe fields only — never card data, secrets, or raw gateway JSON.
  */
 
+/**
+ * Provider ids used on NormalizedPaymentEvent / adapters.
+ * Hosted-checkout selection today is SIMPAISA | SAFEPAY only
+ * (`gatewaySelect.ts`). To add GetPay (or another redirect gateway):
+ * 1) implement PaymentGatewayAdapter (createCheckoutSession + verifyWebhookSignature
+ *    + parseWebhookEvent; never credit from browser return),
+ * 2) register in getActivePaymentAdapter / webhook route,
+ * 3) add the id to PAYMENT_GATEWAY_PROVIDER_IDS when ready for env selection.
+ * Never hardcode live/test API keys in source — env only.
+ */
 export type PaymentGatewayProviderName =
   | "SIMPAISA"
   | "SIMPAISA_CARDS"
   | "PAYFAST"
   | "SAFEPAY"
+  | "GETPAY"
   | "JAZZCASH"
   | "EASYPAISA"
   | "MANUAL_TEST"

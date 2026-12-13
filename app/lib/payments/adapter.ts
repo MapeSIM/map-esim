@@ -17,6 +17,10 @@ import type {
  * Provider-neutral payment gateway adapter contract.
  * Real adapters must verify signatures server-side and never credit wallets
  * or finalize eSIM purchases directly from browser returns.
+ * Fulfillment always goes through applyVerifiedPaymentEvent after
+ * signatureVerified === true and paymentStatus === "confirmed".
+ * New gateways (e.g. GetPay): implement this interface, wire webhook verify+parse,
+ * then register in getActivePaymentAdapter — do not add keys to NEXT_PUBLIC_*.
  */
 export type PaymentGatewayAdapter = {
   readonly provider: PaymentGatewayProviderName;

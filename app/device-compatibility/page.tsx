@@ -2,8 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { EsimCompatibilityChecker } from "@/app/components/esim/EsimCompatibilityChecker";
+import JsonLd from "@/app/components/seo/JsonLd";
 import { BRAND_NAME } from "@/app/lib/brand";
 import { absoluteCanonical } from "@/app/lib/seo/canonical";
+import {
+  breadcrumbList,
+  faqPage,
+  SITE_ORG_ID,
+  SITE_WEBSITE_ID,
+} from "@/app/lib/seo/siteGraph";
 import { publicPageShareMeta } from "@/app/lib/seo/socialShareMeta";
 
 const title = `Check Device Compatibility | ${BRAND_NAME}`;
@@ -19,9 +26,47 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
+const faqs = [
+  {
+    question: "How do I check if my phone supports eSIM?",
+    answer:
+      "Search your model on this page, or dial *#06# and look for an EID. Carrier-unlocked phones with eSIM hardware can usually install a travel eSIM by QR.",
+  },
+  {
+    question: "Does MAP eSIM guarantee compatibility for every device?",
+    answer:
+      "No. This checker is guidance only. MAP eSIM does not require IMEI, EID, or TAC and does not guarantee compatibility for every handset or carrier lock status.",
+  },
+  {
+    question: "What should I do after confirming eSIM support?",
+    answer:
+      "Browse destinations, buy a plan, then install with the QR from My eSIMs or email using the iPhone or Android install guides.",
+  },
+];
+
 export default function DeviceCompatibilityPage() {
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: title,
+        description,
+        url: canonical,
+        isPartOf: { "@id": SITE_WEBSITE_ID },
+        publisher: { "@id": SITE_ORG_ID },
+      },
+      faqPage(faqs),
+      breadcrumbList([
+        { name: "Home", path: "/" },
+        { name: "Device Compatibility", path: "/device-compatibility" },
+      ]),
+    ],
+  };
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-[var(--page-bg)] text-[var(--heading)]">
+      <JsonLd data={structuredData} />
       <section className="border-b border-[var(--border)] bg-[radial-gradient(ellipse_at_top_left,var(--hero-glow)_0%,_transparent_45%),linear-gradient(180deg,var(--page-bg-soft)_0%,var(--page-bg)_100%)]">
         <div className="mx-auto max-w-lg px-4 py-10 sm:px-6 sm:py-14">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent-strong)]">

@@ -1,6 +1,7 @@
 import CountriesListing from "@/app/components/countries/CountriesListing";
 import JsonLd from "@/app/components/seo/JsonLd";
 import { countries as staticCountries } from "@/app/data/countries";
+import { BRAND_SITE_URL } from "@/app/lib/brand";
 import {
   retailMinFromProviderStartingPrice,
   slugifyDestination,
@@ -65,14 +66,15 @@ export default async function CountriesPage() {
   const jsonLdData = {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    "name": "MAP eSIM Destinations",
-    "description": "Explore mobile eSIM data plans for international travel and country destinations.",
-    "url": "https://mapesim.com/countries",
-    "itemListElement": destinations.map((dest, index) => ({
+    name: "MAP eSIM Destinations",
+    description:
+      "Explore mobile eSIM data plans for international travel and country destinations.",
+    url: `${BRAND_SITE_URL}/countries`,
+    itemListElement: destinations.map((dest, index) => ({
       "@type": "ListItem",
-      "position": index + 1,
-      "name": dest.name,
-      "url": `https://mapesim.com/countries/${dest.slug}`,
+      position: index + 1,
+      name: dest.name,
+      url: `${BRAND_SITE_URL}/countries/${dest.slug}`,
     })),
   };
 

@@ -1,5 +1,7 @@
 import PlansDiscovery from "@/app/components/plans/PlansDiscovery";
+import JsonLd from "@/app/components/seo/JsonLd";
 import { countries as staticCountries } from "@/app/data/countries";
+import { BRAND_SITE_URL } from "@/app/lib/brand";
 import {
   selectPlansDiscoveryDestinations,
   selectPlansDiscoverySelectorOptions,
@@ -58,11 +60,29 @@ export default async function PlansPage() {
   });
   const selectorOptions = selectPlansDiscoverySelectorOptions(destinations);
 
+  const jsonLdData = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "MAP eSIM Plans",
+    description:
+      "Browse MAP eSIM travel data plans by country, region, and global coverage.",
+    url: `${BRAND_SITE_URL}/plans`,
+    itemListElement: destinations.slice(0, 100).map((dest, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: dest.name,
+      url: `${BRAND_SITE_URL}/countries/${dest.slug}`,
+    })),
+  };
+
   return (
-    <PlansDiscovery
-      featured={featured}
-      selectorOptions={selectorOptions}
-      priorityDestinations={priorityDestinations}
-    />
+    <>
+      <JsonLd data={jsonLdData} />
+      <PlansDiscovery
+        featured={featured}
+        selectorOptions={selectorOptions}
+        priorityDestinations={priorityDestinations}
+      />
+    </>
   );
 }
