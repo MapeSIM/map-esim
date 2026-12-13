@@ -39,7 +39,8 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         "/verify-reset-code",
         "/oauth-consent",
         "/dashboard",
-        "/esim",
+        // Trailing slash: block /esim/... only — not /esim-for-umrah or /esim-for-non-pta-phones.
+        "/esim/",
         "/partner",
         "/partner/setup-password",
         "/partner/setup-password/exchange",
